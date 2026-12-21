@@ -1,0 +1,3275 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tattoo Full Body Demo</title>
+  <style>
+    :root {
+      --bg: #161210;
+      --panel: rgba(26, 20, 16, 0.94);
+      --ink: #f4ebe1;
+      --muted: #b9a693;
+      --accent: #c45c26;
+      --line: rgba(244, 235, 225, 0.14);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(90% 70% at 70% 10%, #3d2a20 0%, transparent 55%),
+        radial-gradient(80% 60% at 20% 80%, #1e2a33 0%, transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+    }
+    #canvas-wrap { position: absolute; inset: 0; }
+    #canvas-wrap canvas {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .badge {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .cam-pad {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      z-index: 5;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      max-width: min(520px, calc(100vw - 28px));
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 14px 40px rgba(0,0,0,0.35);
+      user-select: none;
+    }
+    .cam-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .cam-group .label {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .cam-grid {
+      display: grid;
+      grid-template-columns: 40px 40px 40px;
+      grid-template-rows: 40px 40px 40px;
+      gap: 4px;
+    }
+    .cam-grid.slim {
+      grid-template-columns: 40px;
+      grid-template-rows: 40px 40px 40px;
+    }
+    .cam-pad button {
+      appearance: none;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #2a211c;
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .cam-pad button:hover,
+    .cam-pad button:active,
+    .cam-pad button.held {
+      border-color: var(--accent);
+      background: #3a2c24;
+      color: #fff;
+    }
+    .cam-pad .ghost { visibility: hidden; pointer-events: none; }
+    .cam-keys {
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.35;
+      max-width: 150px;
+      align-self: center;
+    }
+    .cam-keys kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      background: #2a211c;
+      font-size: 10px;
+      color: var(--ink);
+    }
+    @media (max-width: 900px) {
+      .cam-pad { right: 50%; transform: translateX(50%); bottom: 10px; }
+      .cam-keys { display: none; }
+    }
+    .dock {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      max-width: calc(100% - 280px);
+      pointer-events: none;
+    }
+    .dock:empty { display: none; }
+    .dock-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(14px);
+    }
+    .dock-btn:hover { border-color: var(--accent); }
+    .float-panel {
+      position: absolute;
+      z-index: 4;
+      width: min(420px, calc(100vw - 28px));
+      max-height: calc(100vh - 28px);
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      user-select: none;
+    }
+    .float-panel.narrow { width: min(320px, calc(100vw - 28px)); }
+    .float-panel.hidden-panel { display: none; }
+    .float-panel.dragging { opacity: 0.96; z-index: 8; }
+    .float-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      cursor: grab;
+      touch-action: none;
+    }
+    .float-panel.dragging .float-head { cursor: grabbing; }
+    .drag-grip {
+      color: var(--muted);
+      font-size: 14px;
+      letter-spacing: -2px;
+      line-height: 1;
+      opacity: 0.8;
+    }
+    .float-title {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    .float-hide {
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #2a211c;
+      color: var(--ink);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .float-hide:hover { border-color: var(--accent); }
+    .float-body {
+      padding: 12px 16px 14px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      cursor: default;
+      user-select: auto;
+    }
+    h1 { margin: 0 0 2px; font-size: 17px; font-weight: 650; }
+    .sub { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .section-title {
+      margin: 12px 0 8px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .seg button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--accent);
+      color: #fff8f2;
+      font-weight: 600;
+    }
+    select, button.action {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #2a211c;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    select { min-width: 160px; }
+    button.action.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff8f2;
+      font-weight: 600;
+    }
+    button.action.lock-btn.locked,
+    button.action.flip-on {
+      background: #3a2a22;
+      border-color: var(--accent);
+      color: #ffd7b8;
+    }
+    button.action.lock-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .transform-block.is-locked {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    label.slider {
+      display: grid;
+      grid-template-columns: 88px 1fr 42px;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    label.slider strong { color: var(--ink); font-weight: 500; text-align: right; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .tattoo-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #2a211c center/contain no-repeat;
+      background-color: #f4ebe1;
+      cursor: pointer;
+      padding: 0;
+      flex: 0 0 auto;
+    }
+    .tattoo-btn.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #tattoo-picker {
+      max-height: 180px;
+      overflow: auto;
+      align-content: flex-start;
+    }
+    #status {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    #status.hidden { display: none; }
+    #xform-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #xform-layer.hidden { display: none; }
+    #xform-box {
+      position: absolute;
+      left: 0; top: 0;
+      width: 0; height: 0;
+      border: 1.5px solid #4da3ff;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+      transform-origin: 0 0;
+      pointer-events: none;
+    }
+    #xform-box .xf-hit {
+      position: absolute;
+      inset: 0;
+      pointer-events: auto;
+      cursor: move;
+    }
+    #xform-box .xf-h {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      background: #fff;
+      border: 1.5px solid #4da3ff;
+      border-radius: 2px;
+      pointer-events: auto;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+      z-index: 2;
+    }
+    #xform-box .xf-h[data-h="n"],
+    #xform-box .xf-h[data-h="s"] { cursor: ns-resize; }
+    #xform-box .xf-h[data-h="e"],
+    #xform-box .xf-h[data-h="w"] { cursor: ew-resize; }
+    #xform-box .xf-h[data-h="ne"],
+    #xform-box .xf-h[data-h="sw"] { cursor: nesw-resize; }
+    #xform-box .xf-h[data-h="nw"],
+    #xform-box .xf-h[data-h="se"] { cursor: nwse-resize; }
+    #xform-box .xf-rot {
+      position: absolute;
+      left: 50%;
+      top: -28px;
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border-radius: 50%;
+      background: #fff;
+      border: 1.5px solid #4da3ff;
+      pointer-events: auto;
+      cursor: grab;
+      z-index: 2;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+    }
+    #xform-box .xf-rot::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 12px;
+      width: 1.5px;
+      height: 14px;
+      background: #4da3ff;
+      transform: translateX(-50%);
+    }
+    #xform-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      z-index: 4;
+      pointer-events: none;
+      background: rgba(26, 20, 16, 0.9);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      max-width: calc(100% - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #xform-hint.hidden { display: none; }
+    #load-bar {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, 42px);
+      z-index: 6; width: min(280px, 70vw); height: 4px; border-radius: 99px;
+      background: rgba(255,255,255,0.08); overflow: hidden;
+    }
+    #load-bar > i {
+      display: block; height: 100%; width: 0%;
+      background: var(--accent); transition: width 0.25s ease;
+    }
+    #load-bar.hidden { display: none; }
+    #onboard {
+      position: absolute; inset: 0; z-index: 20;
+      background: rgba(10, 8, 6, 0.72); backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    #onboard.hidden { display: none; }
+    #onboard .card {
+      width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line);
+      border-radius: 18px; padding: 22px 20px 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+    }
+    #onboard h2 { margin: 0 0 8px; font-size: 20px; }
+    #onboard .steps { margin: 14px 0 18px; padding: 0; list-style: none; }
+    #onboard .steps li {
+      display: flex; gap: 10px; align-items: flex-start;
+      margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.4;
+    }
+    #onboard .steps b {
+      flex: 0 0 22px; height: 22px; border-radius: 99px; background: var(--accent);
+      color: #fff; font-size: 12px; display: grid; place-items: center;
+    }
+    #onboard .steps span { color: var(--ink); }
+    .layer-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }
+    .layer-row {
+      display: grid; grid-template-columns: 28px 1fr auto; gap: 6px; align-items: center;
+      padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+      background: #2a211c; font-size: 12px;
+    }
+    .layer-row.active { border-color: var(--accent); background: #3a2c24; }
+    .layer-row button {
+      appearance: none; border: 0; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 14px; padding: 2px;
+    }
+    .layer-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+    #catalog-search {
+      width: 100%; margin: 0 0 8px; appearance: none; border: 1px solid var(--line);
+      background: #2a211c; color: var(--ink); border-radius: 999px; padding: 8px 12px; font-size: 12px;
+    }
+    .project-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    #project-select {
+      flex: 1; min-width: 120px; appearance: none; border: 1px solid var(--line);
+      background: #2a211c; color: var(--ink); border-radius: 999px; padding: 8px 12px; font-size: 12px;
+    }
+    @media (max-width: 820px) {
+      .float-panel { width: min(100vw - 16px, 420px); max-height: 42vh; }
+      .cam-pad { transform: translateX(50%) scale(0.86); transform-origin: bottom right; }
+      #xform-box .xf-h { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+      .dock { max-width: calc(100% - 20px); top: auto; bottom: 110px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="badge">⌘Z отмена · слои · чернила в коже</div>
+    <div class="badge">Править: рамка Figma · Shift · ⌥ · ⌘D дубликат</div>
+  </div>
+  <div class="cam-pad" aria-label="Управление камерой">
+    <div class="cam-group">
+      <span class="label">Поворот</span>
+      <div class="cam-grid">
+        <span class="ghost"></span>
+        <button type="button" data-cam="orbit-up" title="Поворот вверх (↑)">▲</button>
+        <span class="ghost"></span>
+        <button type="button" data-cam="orbit-left" title="Поворот влево (←)">◀</button>
+        <button type="button" data-cam="reset" title="Сброс вида (R)">⟲</button>
+        <button type="button" data-cam="orbit-right" title="Поворот вправо (→)">▶</button>
+        <span class="ghost"></span>
+        <button type="button" data-cam="orbit-down" title="Поворот вниз (↓)">▼</button>
+        <span class="ghost"></span>
+      </div>
+    </div>
+    <div class="cam-group">
+      <span class="label">Сдвиг</span>
+      <div class="cam-grid">
+        <span class="ghost"></span>
+        <button type="button" data-cam="pan-up" title="Сдвиг вверх (W)">W</button>
+        <span class="ghost"></span>
+        <button type="button" data-cam="pan-left" title="Сдвиг влево (A)">A</button>
+        <button type="button" data-cam="pan-down" title="Сдвиг вниз (S)">S</button>
+        <button type="button" data-cam="pan-right" title="Сдвиг вправо (D)">D</button>
+        <span class="ghost"></span>
+        <span class="ghost"></span>
+        <span class="ghost"></span>
+      </div>
+    </div>
+    <div class="cam-group">
+      <span class="label">Зум</span>
+      <div class="cam-grid slim">
+        <button type="button" data-cam="zoom-in" title="Приблизить (+)">＋</button>
+        <button type="button" data-cam="zoom-out" title="Отдалить (−)">−</button>
+        <button type="button" data-cam="zoom-close" title="Сильно приблизить">◎</button>
+      </div>
+    </div>
+    <div class="cam-keys">
+      <div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> поворот</div>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> сдвиг</div>
+      <div><kbd>+</kbd><kbd>−</kbd> зум · <kbd>R</kbd> сброс</div>
+      <div>Зажми кнопку — едет непрерывно</div>
+    </div>
+  </div>
+  <div class="dock" id="dock" aria-label="Скрытые панели"></div>
+  <div id="status">Загрузка 3D-тел…</div>
+  <div id="load-bar"><i id="load-bar-fill"></i></div>
+  <div id="onboard" class="hidden">
+    <div class="card">
+      <h2>Примерка тату</h2>
+      <p class="sub" style="margin:0">Три шага — и готово.</p>
+      <ol class="steps">
+        <li><b>1</b><span>Выбери эскиз справа</span></li>
+        <li><b>2</b><span>Кликни на кожу — «Поставить». Можно несколько.</span></li>
+        <li><b>3</b><span>«Править» — подвигай рамкой. Проект сохранится сам.</span></li>
+      </ol>
+      <div class="row">
+        <button class="action primary" id="onboard-go" type="button">Понятно, начать</button>
+      </div>
+    </div>
+  </div>
+  <div id="canvas-wrap">
+    <div id="xform-layer" class="hidden" aria-hidden="true">
+      <div id="xform-box">
+        <div class="xf-hit" data-h="move" title="Переместить"></div>
+        <div class="xf-h" data-h="nw"></div>
+        <div class="xf-h" data-h="n"></div>
+        <div class="xf-h" data-h="ne"></div>
+        <div class="xf-h" data-h="e"></div>
+        <div class="xf-h" data-h="se"></div>
+        <div class="xf-h" data-h="s"></div>
+        <div class="xf-h" data-h="sw"></div>
+        <div class="xf-h" data-h="w"></div>
+        <div class="xf-rot" data-h="rot" title="Поворот"></div>
+      </div>
+    </div>
+    <div id="xform-hint" class="hidden">Shift — пропорции · ⌥ — от центра · ⌘/Ctrl+←/→ — отразить · стрелки — сдвиг</div>
+  </div>
+
+  <aside class="float-panel" id="panel-body" data-panel="body" data-title="Тело и пропорции" style="left:14px; top:56px;">
+    <div class="float-head" data-drag>
+      <span class="drag-grip" aria-hidden="true">⠿</span>
+      <span class="float-title">Тело и пропорции</span>
+      <button type="button" class="float-hide" data-hide title="Скрыть">−</button>
+    </div>
+    <div class="float-body">
+      <h1>Примерка тату на теле</h1>
+      <p class="sub">Камера свободная: приближай и сдвигай куда угодно. Зона ниже — только ограничение клика «куда можно ставить», не автозум.</p>
+
+      <div class="section-title">Тело</div>
+      <div class="row">
+        <div class="seg" id="gender-seg">
+          <button type="button" data-gender="female" class="active">Женское</button>
+          <button type="button" data-gender="male">Мужское</button>
+        </div>
+        <select id="part-select" title="Зона постановки (не камера)"></select>
+      </div>
+
+      <div class="section-title">Пропорции</div>
+      <p class="sub" style="margin-top:0">Как в жизни: рост — весь человек, полнота — объём тела, плечи/бёдра/руки/ноги связаны и без «разъезда».</p>
+      <label class="slider">Рост
+        <input id="height" type="range" min="0.9" max="1.12" step="0.005" value="1" />
+        <strong id="height-val">170 см</strong>
+      </label>
+      <label class="slider">Полнота
+        <input id="weight" type="range" min="0.88" max="1.18" step="0.005" value="1" />
+        <strong id="weight-val">норм.</strong>
+      </label>
+      <label class="slider">Плечи
+        <input id="shoulders" type="range" min="0.92" max="1.12" step="0.005" value="1" />
+        <strong id="shoulders-val">норм.</strong>
+      </label>
+      <label class="slider">Бёдра
+        <input id="hips" type="range" min="0.92" max="1.14" step="0.005" value="1" />
+        <strong id="hips-val">норм.</strong>
+      </label>
+      <label class="slider">Руки
+        <input id="arms" type="range" min="0.92" max="1.12" step="0.005" value="1" />
+        <strong id="arms-val">норм.</strong>
+      </label>
+      <label class="slider">Ноги
+        <input id="legs" type="range" min="0.92" max="1.12" step="0.005" value="1" />
+        <strong id="legs-val">норм.</strong>
+      </label>
+    </div>
+  </aside>
+
+  <aside class="float-panel narrow" id="panel-pose" data-panel="pose" data-title="Поза" style="left:14px; bottom:14px;">
+    <div class="float-head" data-drag>
+      <span class="drag-grip" aria-hidden="true">⠿</span>
+      <span class="float-title">Поза · руки и ноги</span>
+      <button type="button" class="float-hide" data-hide title="Скрыть">−</button>
+    </div>
+    <div class="float-body">
+      <p class="sub">Поднимай и сгибай конечности. Лучше сначала выставить позу, потом ставить тату.</p>
+      <div class="section-title">Руки</div>
+      <label class="slider">Лев. вверх
+        <input id="pose-arm-l" type="range" min="-15" max="150" step="1" value="0" />
+        <strong id="pose-arm-l-val">0°</strong>
+      </label>
+      <label class="slider">Лев. вперёд
+        <input id="pose-arm-l-fwd" type="range" min="-60" max="90" step="1" value="0" />
+        <strong id="pose-arm-l-fwd-val">0°</strong>
+      </label>
+      <label class="slider">Локоть Л
+        <input id="pose-elbow-l" type="range" min="0" max="140" step="1" value="0" />
+        <strong id="pose-elbow-l-val">0°</strong>
+      </label>
+      <label class="slider">Прав. вверх
+        <input id="pose-arm-r" type="range" min="-15" max="150" step="1" value="0" />
+        <strong id="pose-arm-r-val">0°</strong>
+      </label>
+      <label class="slider">Прав. вперёд
+        <input id="pose-arm-r-fwd" type="range" min="-60" max="90" step="1" value="0" />
+        <strong id="pose-arm-r-fwd-val">0°</strong>
+      </label>
+      <label class="slider">Локоть П
+        <input id="pose-elbow-r" type="range" min="0" max="140" step="1" value="0" />
+        <strong id="pose-elbow-r-val">0°</strong>
+      </label>
+      <div class="section-title">Ноги</div>
+      <label class="slider">Лев. вверх
+        <input id="pose-leg-l" type="range" min="-20" max="100" step="1" value="0" />
+        <strong id="pose-leg-l-val">0°</strong>
+      </label>
+      <label class="slider">Лев. в сторону
+        <input id="pose-leg-l-side" type="range" min="-20" max="70" step="1" value="0" />
+        <strong id="pose-leg-l-side-val">0°</strong>
+      </label>
+      <label class="slider">Колено Л
+        <input id="pose-knee-l" type="range" min="0" max="130" step="1" value="0" />
+        <strong id="pose-knee-l-val">0°</strong>
+      </label>
+      <label class="slider">Прав. вверх
+        <input id="pose-leg-r" type="range" min="-20" max="100" step="1" value="0" />
+        <strong id="pose-leg-r-val">0°</strong>
+      </label>
+      <label class="slider">Прав. в сторону
+        <input id="pose-leg-r-side" type="range" min="-20" max="70" step="1" value="0" />
+        <strong id="pose-leg-r-side-val">0°</strong>
+      </label>
+      <label class="slider">Колено П
+        <input id="pose-knee-r" type="range" min="0" max="130" step="1" value="0" />
+        <strong id="pose-knee-r-val">0°</strong>
+      </label>
+      <div class="section-title">Корпус</div>
+      <label class="slider">Наклон
+        <input id="pose-spine" type="range" min="-35" max="35" step="1" value="0" />
+        <strong id="pose-spine-val">0°</strong>
+      </label>
+      <label class="slider">Поворот
+        <input id="pose-twist" type="range" min="-45" max="45" step="1" value="0" />
+        <strong id="pose-twist-val">0°</strong>
+      </label>
+      <div class="row" style="margin-top:12px">
+        <button class="action primary" id="pose-reset" type="button">Сбросить позу</button>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="float-panel narrow" id="panel-tattoo" data-panel="tattoo" data-title="Эскиз тату" style="right:14px; top:56px;">
+    <div class="float-head" data-drag>
+      <span class="drag-grip" aria-hidden="true">⠿</span>
+      <span class="float-title">Эскиз тату</span>
+      <button type="button" class="float-hide" data-hide title="Скрыть">−</button>
+    </div>
+    <div class="float-body">
+      <p class="sub" id="tattoo-hint">«Поставить» — кликай много раз. «Править» — рамка с точками как в Figma: тяни углы/стороны, Shift — пропорции, ⌥ — от центра.</p>
+      <div class="row" id="mode-seg" style="margin-bottom:10px">
+        <div class="seg">
+          <button type="button" data-mode="place" class="active">Поставить</button>
+          <button type="button" data-mode="edit">Править</button>
+          <button type="button" data-mode="orbit">Только вид</button>
+        </div>
+      </div>
+      <input id="catalog-search" type="search" placeholder="Поиск эскиза…" autocomplete="off" />
+      <div class="row" id="tattoo-picker"></div>
+      <div class="section-title">Слои тату</div>
+      <div class="layer-list" id="layers-list"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="action" id="undo-btn" type="button" title="⌘Z">↶ Отмена</button>
+        <button class="action" id="redo-btn" type="button" title="⇧⌘Z">↷ Повтор</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="action" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:#2a211c;font-size:12px">
+          PNG…
+          <input id="png-upload" type="file" accept="image/png,image/webp,image/jpeg" hidden />
+        </label>
+        <span id="selection-label" style="font-size:12px;color:var(--muted)">Ничего не выбрано</span>
+        <button class="action lock-btn" id="lock-selected" type="button" title="Замок: нельзя двигать, пока не разблокируешь" disabled>🔓 Открыто</button>
+      </div>
+      <p class="sub" id="lock-hint" style="margin-top:6px">Замок блокирует сдвиг, размер и удаление. Выбрать замокнутую можно — сначала разблокируй.</p>
+      <div class="section-title">Трансформ выбранной</div>
+      <div id="transform-block" class="transform-block">
+      <label class="slider">Размер
+        <input id="scale" type="range" min="0.25" max="3.2" step="0.01" value="1" />
+        <strong id="scale-val">1.0</strong>
+      </label>
+      <label class="slider">Растяг X
+        <input id="stretch-x" type="range" min="0.35" max="2.5" step="0.01" value="1" />
+        <strong id="stretch-x-val">1.0</strong>
+      </label>
+      <label class="slider">Растяг Y
+        <input id="stretch-y" type="range" min="0.35" max="2.5" step="0.01" value="1" />
+        <strong id="stretch-y-val">1.0</strong>
+      </label>
+      <label class="slider">Поворот
+        <input id="rotate" type="range" min="0" max="360" step="1" value="0" />
+        <strong id="rotate-val">0°</strong>
+      </label>
+      <label class="slider">Наложение
+        <input id="opacity" type="range" min="0.15" max="1" step="0.01" value="0.9" />
+        <strong id="opacity-val">90%</strong>
+      </label>
+      <div class="row" style="margin-top:10px">
+        <button class="action" id="flip-x" type="button" title="Отразить слева направо">↔ Отразить</button>
+        <button class="action" id="flip-y" type="button" title="Отразить сверху вниз">↕ Вертикаль</button>
+      </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="action" id="delete-selected">Удалить выбранную</button>
+        <button class="action" id="clear">Убрать все</button>
+      </div>
+
+      <div class="section-title">Проекты</div>
+      <p class="sub" style="margin-top:0">Несколько сейвов + автосохранение активного.</p>
+      <div class="project-row" style="margin-top:4px">
+        <select id="project-select" title="Активный проект"></select>
+        <button class="action" id="project-new" type="button">＋</button>
+        <button class="action" id="project-rename" type="button">Имя</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="action primary" id="save-project" type="button">Сохранить</button>
+        <button class="action" id="clear-project" type="button">Очистить сцену</button>
+      </div>
+      <div class="section-title">Экспорт</div>
+      <div class="row" style="margin-top:4px">
+        <button class="action" id="export-photo" type="button">Фото PNG</button>
+        <button class="action" id="export-story" type="button">Сторис 9:16</button>
+        <button class="action" id="export-glb" type="button">3D GLB</button>
+        <button class="action" id="export-sketches" type="button">Эскизы</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (() => {
+      const dock = document.getElementById('dock');
+      let zTop = 4;
+
+      function clamp(panel, left, top) {
+        const pad = 8;
+        const maxL = Math.max(pad, window.innerWidth - panel.offsetWidth - pad);
+        const maxT = Math.max(pad, window.innerHeight - panel.offsetHeight - pad);
+        return {
+          left: Math.min(maxL, Math.max(pad, left)),
+          top: Math.min(maxT, Math.max(pad, top)),
+        };
+      }
+
+      function place(panel, left, top) {
+        const p = clamp(panel, left, top);
+        panel.style.left = `${p.left}px`;
+        panel.style.top = `${p.top}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+        try {
+          localStorage.setItem(`float:${panel.dataset.panel}`, JSON.stringify({
+            left: p.left,
+            top: p.top,
+            hidden: panel.classList.contains('hidden-panel'),
+          }));
+        } catch (_) {}
+      }
+
+      function restoreDock() {
+        dock.innerHTML = '';
+        document.querySelectorAll('.float-panel.hidden-panel').forEach((panel) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'dock-btn';
+          btn.textContent = `Показать: ${panel.dataset.title}`;
+          btn.addEventListener('click', () => showPanel(panel));
+          dock.appendChild(btn);
+        });
+      }
+
+      function hidePanel(panel) {
+        panel.classList.add('hidden-panel');
+        try {
+          const raw = localStorage.getItem(`float:${panel.dataset.panel}`);
+          const data = raw ? JSON.parse(raw) : {};
+          data.hidden = true;
+          localStorage.setItem(`float:${panel.dataset.panel}`, JSON.stringify(data));
+        } catch (_) {}
+        restoreDock();
+      }
+
+      function showPanel(panel) {
+        panel.classList.remove('hidden-panel');
+        panel.style.zIndex = String(++zTop);
+        try {
+          const raw = localStorage.getItem(`float:${panel.dataset.panel}`);
+          const data = raw ? JSON.parse(raw) : {};
+          data.hidden = false;
+          localStorage.setItem(`float:${panel.dataset.panel}`, JSON.stringify(data));
+        } catch (_) {}
+        restoreDock();
+      }
+
+      function bringFront(panel) {
+        panel.style.zIndex = String(++zTop);
+      }
+
+      document.querySelectorAll('.float-panel').forEach((panel) => {
+        try {
+          const raw = localStorage.getItem(`float:${panel.dataset.panel}`);
+          if (raw) {
+            const data = JSON.parse(raw);
+            if (typeof data.left === 'number' && typeof data.top === 'number') {
+              place(panel, data.left, data.top);
+            }
+            if (data.hidden) panel.classList.add('hidden-panel');
+          }
+        } catch (_) {}
+
+        panel.addEventListener('pointerdown', () => bringFront(panel));
+
+        const head = panel.querySelector('[data-drag]');
+        const hideBtn = panel.querySelector('[data-hide]');
+        hideBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hidePanel(panel);
+        });
+
+        let dragging = false;
+        let startX = 0;
+        let startY = 0;
+        let origL = 0;
+        let origT = 0;
+
+        head.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('[data-hide]')) return;
+          dragging = true;
+          panel.classList.add('dragging');
+          bringFront(panel);
+          head.setPointerCapture(e.pointerId);
+          const rect = panel.getBoundingClientRect();
+          startX = e.clientX;
+          startY = e.clientY;
+          origL = rect.left;
+          origT = rect.top;
+          e.preventDefault();
+        });
+
+        head.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          place(panel, origL + (e.clientX - startX), origT + (e.clientY - startY));
+        });
+
+        const endDrag = (e) => {
+          if (!dragging) return;
+          dragging = false;
+          panel.classList.remove('dragging');
+          try { head.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        head.addEventListener('pointerup', endDrag);
+        head.addEventListener('pointercancel', endDrag);
+      });
+
+      window.addEventListener('resize', () => {
+        document.querySelectorAll('.float-panel:not(.hidden-panel)').forEach((panel) => {
+          const rect = panel.getBoundingClientRect();
+          place(panel, rect.left, rect.top);
+        });
+      });
+
+      restoreDock();
+    })();
+  </script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+
+    const PARTS = [
+      { id: 'full', label: 'Всё тело', bone: 'hips', radius: 3.5, camDist: 2.6 },
+      { id: 'head', label: 'Голова / шея', bone: 'head', radius: 0.45, camDist: 0.85 },
+      { id: 'chest', label: 'Грудь / торс', bone: 'chest', radius: 0.7, camDist: 1.25 },
+      { id: 'back', label: 'Спина', bone: 'spine', radius: 0.75, camDist: 1.35, back: true },
+      { id: 'upperarm_L', label: 'Плечо левое', bone: 'upperarm_L', radius: 0.45, camDist: 0.95 },
+      { id: 'upperarm_R', label: 'Плечо правое', bone: 'upperarm_R', radius: 0.45, camDist: 0.95 },
+      { id: 'forearm_L', label: 'Предплечье левое', bone: 'forearm_L', radius: 0.42, camDist: 0.9 },
+      { id: 'forearm_R', label: 'Предплечье правое', bone: 'forearm_R', radius: 0.42, camDist: 0.9 },
+      { id: 'hand_L', label: 'Кисть левая', bone: 'hand_L', radius: 0.28, camDist: 0.7 },
+      { id: 'hand_R', label: 'Кисть правая', bone: 'hand_R', radius: 0.28, camDist: 0.7 },
+      { id: 'thigh_L', label: 'Бедро левое', bone: 'thigh_L', radius: 0.55, camDist: 1.15 },
+      { id: 'thigh_R', label: 'Бедро правое', bone: 'thigh_R', radius: 0.55, camDist: 1.15 },
+      { id: 'shin_L', label: 'Голень левая', bone: 'shin_L', radius: 0.45, camDist: 1.05 },
+      { id: 'shin_R', label: 'Голень правая', bone: 'shin_R', radius: 0.45, camDist: 1.05 },
+    ];
+
+    const statusEl = document.getElementById('status');
+    const partSelect = document.getElementById('part-select');
+    const picker = document.getElementById('tattoo-picker');
+    const scaleInput = document.getElementById('scale');
+    const stretchXInput = document.getElementById('stretch-x');
+    const stretchYInput = document.getElementById('stretch-y');
+    const rotateInput = document.getElementById('rotate');
+    const opacityInput = document.getElementById('opacity');
+    const selectionLabel = document.getElementById('selection-label');
+    const lockBtn = document.getElementById('lock-selected');
+    const transformBlock = document.getElementById('transform-block');
+    const heightInput = document.getElementById('height');
+    const weightInput = document.getElementById('weight');
+    const shouldersInput = document.getElementById('shoulders');
+    const hipsInput = document.getElementById('hips');
+    const armsInput = document.getElementById('arms');
+    const legsInput = document.getElementById('legs');
+
+    PARTS.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.label;
+      partSelect.appendChild(opt);
+    });
+    partSelect.value = 'full';
+
+    let gender = 'female';
+    let toolMode = 'place'; // place | edit | orbit
+    let selectedTattoo = 0;
+    let selectedDecal = null;
+    let draggingTattoo = false;
+    const decals = [];
+    const bodies = { female: null, male: null };
+    const mouse = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+    const tmpV = new THREE.Vector3();
+    const orientationHelper = new THREE.Object3D();
+
+    const tattooTextures = [];
+    const tattooMeta = [];
+    const texLoader = new THREE.TextureLoader();
+
+    function tattooThumbUrl(meta) {
+      const f = meta.file || '';
+      if (/^(blob:|https?:|data:)/.test(f) || f.startsWith('./') || f.startsWith('/')) return f;
+      return `./tattoos/${f}?v=7`;
+    }
+
+    function addTattooButton(tex, meta, index) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tattoo-btn' + (index === 0 ? ' active' : '');
+      btn.title = meta.name;
+      btn.style.backgroundImage = `url(${tattooThumbUrl(meta)})`;
+      btn.addEventListener('click', () => {
+        selectedTattoo = index;
+        [...picker.children].forEach((el, idx) => el.classList.toggle('active', idx === index));
+        // Выбор эскиза только для следующей постановки — уже стоящие не трогаем
+        if (toolMode !== 'place') {
+          toolMode = 'place';
+          document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mode === 'place');
+          });
+        }
+        if (selectedDecal) {
+          syncDecalMaterial(selectedDecal);
+          selectDecal(null);
+        }
+      });
+      picker.appendChild(btn);
+    }
+
+    async function loadTattooCatalog() {
+      const res = await fetch('./tattoos/manifest.json');
+      const list = await res.json();
+      await Promise.all(list.map((meta, i) => new Promise((resolve, reject) => {
+        texLoader.load(`./tattoos/${meta.file}?v=7`, (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 8;
+          tex.premultiplyAlpha = false;
+          tex.generateMipmaps = true;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+          tattooTextures[i] = tex;
+          tattooMeta[i] = meta;
+          resolve();
+        }, undefined, reject);
+      })));
+      list.forEach((meta, i) => addTattooButton(tattooTextures[i], meta, i));
+      selectedTattoo = 0;
+    }
+
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.05, 100);
+    camera.position.set(0.6, 1.2, 2.4);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 1.0, 0);
+    controls.minDistance = 0.05;
+    controls.maxDistance = 16;
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 1.15;
+    controls.panSpeed = 1.15;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.zoomToCursor = false; // зум вдоль взгляда — без прыжка к «зоне»
+    controls.maxPolarAngle = Math.PI * 0.98;
+    controls.minPolarAngle = 0.05;
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Shift + ЛКМ = сдвиг (удобнее, чем только ПКМ)
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && e.shiftKey) controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+    });
+    const restoreLeftRotate = () => {
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    };
+    renderer.domElement.addEventListener('pointerup', restoreLeftRotate);
+    renderer.domElement.addEventListener('pointercancel', restoreLeftRotate);
+
+    const _camSpherical = new THREE.Spherical();
+    const _camOffset = new THREE.Vector3();
+    const _camRight = new THREE.Vector3();
+    const _camUp = new THREE.Vector3();
+
+    function orbitCamera(dAzimuth, dPolar) {
+      _camOffset.copy(camera.position).sub(controls.target);
+      _camSpherical.setFromVector3(_camOffset);
+      _camSpherical.theta += dAzimuth;
+      _camSpherical.phi = THREE.MathUtils.clamp(
+        _camSpherical.phi + dPolar,
+        controls.minPolarAngle,
+        controls.maxPolarAngle
+      );
+      _camSpherical.makeSafe();
+      _camOffset.setFromSpherical(_camSpherical);
+      camera.position.copy(controls.target).add(_camOffset);
+      controls.update();
+    }
+
+    function panCamera(nx, ny) {
+      const dist = camera.position.distanceTo(controls.target);
+      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * dist;
+      const halfW = halfH * camera.aspect;
+      _camRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      _camUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      const move = _camRight.multiplyScalar(-nx * halfW * 0.045)
+        .add(_camUp.multiplyScalar(ny * halfH * 0.045));
+      camera.position.add(move);
+      controls.target.add(move);
+      controls.update();
+    }
+
+    function zoomCamera(factor) {
+      _camOffset.copy(camera.position).sub(controls.target);
+      const nextLen = _camOffset.length() * factor;
+      if (nextLen < controls.minDistance || nextLen > controls.maxDistance) return;
+      _camOffset.setLength(nextLen);
+      camera.position.copy(controls.target).add(_camOffset);
+      controls.update();
+    }
+
+    function resetCamera() {
+      camera.position.set(0.7, 1.25, 2.6);
+      controls.target.set(0, 1.0, 0);
+      controls.update();
+    }
+
+    // Непрерывное управление с кнопок / клавиш
+    const camHeld = new Set();
+    const CAM_STEP = {
+      'orbit-left': () => orbitCamera(0.045, 0),
+      'orbit-right': () => orbitCamera(-0.045, 0),
+      'orbit-up': () => orbitCamera(0, -0.035),
+      'orbit-down': () => orbitCamera(0, 0.035),
+      'pan-left': () => panCamera(-1, 0),
+      'pan-right': () => panCamera(1, 0),
+      'pan-up': () => panCamera(0, 1),
+      'pan-down': () => panCamera(0, -1),
+      'zoom-in': () => zoomCamera(0.94),
+      'zoom-out': () => zoomCamera(1.065),
+      'zoom-close': () => zoomCamera(0.82),
+    };
+
+    function camTick() {
+      camHeld.forEach((action) => {
+        const fn = CAM_STEP[action];
+        if (fn) fn();
+      });
+    }
+
+    function bindCamHold(el, action) {
+      const start = (e) => {
+        e.preventDefault();
+        camHeld.add(action);
+        el.classList.add('held');
+        CAM_STEP[action]?.();
+      };
+      const stop = () => {
+        camHeld.delete(action);
+        el.classList.remove('held');
+      };
+      el.addEventListener('pointerdown', start);
+      el.addEventListener('pointerup', stop);
+      el.addEventListener('pointerleave', stop);
+      el.addEventListener('pointercancel', stop);
+    }
+
+    document.querySelectorAll('.cam-pad [data-cam]').forEach((btn) => {
+      const action = btn.dataset.cam;
+      if (action === 'reset') {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          resetCamera();
+        });
+        return;
+      }
+      if (CAM_STEP[action]) bindCamHold(btn, action);
+    });
+
+    const KEY_TO_CAM = {
+      ArrowLeft: 'orbit-left',
+      ArrowRight: 'orbit-right',
+      ArrowUp: 'orbit-up',
+      ArrowDown: 'orbit-down',
+      KeyA: 'pan-left',
+      KeyD: 'pan-right',
+      KeyW: 'pan-up',
+      KeyS: 'pan-down',
+      Equal: 'zoom-in',
+      NumpadAdd: 'zoom-in',
+      Minus: 'zoom-out',
+      NumpadSubtract: 'zoom-out',
+    };
+
+    function isTypingTarget(el) {
+      return el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+    }
+
+    function nudgeSelected(dx, dy) {
+      if (!selectedDecal || isLocked(selectedDecal) || toolMode !== 'edit') return false;
+      const ud = selectedDecal.userData;
+      const frame = getDecalFrame(ud);
+      const step = 0.004;
+      ud.position.addScaledVector(frame.right, dx * step).addScaledVector(frame.up, dy * step);
+      const probe = ud.position.clone().addScaledVector(ud.normal, 0.06);
+      raycaster.set(probe, ud.normal.clone().negate());
+      const hits = raycaster.intersectObjects(activeMeshes(), true);
+      if (hits[0]?.face) {
+        const n = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld).normalize();
+        ud.target = hits[0].object;
+        ud.position.copy(hits[0].point).addScaledVector(n, 0.002);
+        ud.normal.copy(n);
+      }
+      rebuildDecal(selectedDecal);
+      scheduleProjectSave();
+      return true;
+    }
+
+    function rotateSelectedBy(deltaDeg, snap) {
+      if (!selectedDecal || isLocked(selectedDecal) || toolMode !== 'edit') return false;
+      let r = selectedDecal.userData.rotation + deltaDeg;
+      if (snap) r = Math.round(r / 15) * 15;
+      selectedDecal.userData.rotation = ((r % 360) + 360) % 360;
+      rebuildDecal(selectedDecal);
+      syncUiFromDecal(selectedDecal);
+      scheduleProjectSave();
+      return true;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (isTypingTarget(e.target)) return;
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyY') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !selectedDecal) {
+        e.preventDefault();
+        resetCamera();
+        return;
+      }
+      if (e.code === 'KeyL' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        toggleLockSelected();
+        return;
+      }
+      // Figma-like: ⌘/Ctrl + Arrow — отразить
+      if ((e.metaKey || e.ctrlKey) && selectedDecal && toolMode === 'edit') {
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          if (!isLocked(selectedDecal)) toggleFlip('x');
+          return;
+        }
+        if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+          e.preventDefault();
+          if (!isLocked(selectedDecal)) toggleFlip('y');
+          return;
+        }
+        if (e.code === 'KeyD') {
+          e.preventDefault();
+          // дубликат выбранной тату
+          if (!isLocked(selectedDecal)) {
+            pushUndo();
+            const ud = selectedDecal.userData;
+            const frame = getDecalFrame(ud);
+            addDecalMesh({
+              target: ud.target,
+              position: ud.position.clone().addScaledVector(frame.right, frame.halfW * 0.35),
+              normal: ud.normal.clone(),
+              scale: ud.scale,
+              stretchX: ud.stretchX,
+              stretchY: ud.stretchY,
+              rotation: ud.rotation,
+              opacity: ud.opacity,
+              locked: false,
+              flipX: ud.flipX,
+              flipY: ud.flipY,
+              map: ud.map,
+            });
+            selectDecal(decals[decals.length - 1]);
+            scheduleProjectSave();
+            flashStatus('Дубликат создан');
+          }
+          return;
+        }
+      }
+      if (selectedDecal && toolMode === 'edit' && !xformDrag) {
+        const mul = e.shiftKey ? 4 : (e.altKey ? 0.35 : 1);
+        if (e.code === 'ArrowLeft') { e.preventDefault(); nudgeSelected(-mul, 0); return; }
+        if (e.code === 'ArrowRight') { e.preventDefault(); nudgeSelected(mul, 0); return; }
+        if (e.code === 'ArrowUp') { e.preventDefault(); nudgeSelected(0, mul); return; }
+        if (e.code === 'ArrowDown') { e.preventDefault(); nudgeSelected(0, -mul); return; }
+        if (e.code === 'BracketLeft') { e.preventDefault(); rotateSelectedBy(e.shiftKey ? -15 : -2, e.shiftKey); return; }
+        if (e.code === 'BracketRight') { e.preventDefault(); rotateSelectedBy(e.shiftKey ? 15 : 2, e.shiftKey); return; }
+        if (e.code === 'Backspace' || e.code === 'Delete') {
+          e.preventDefault();
+          deleteSelected();
+          return;
+        }
+      }
+      const action = KEY_TO_CAM[e.code];
+      if (!action) return;
+      // Стрелки заняты тату, если выбрана
+      if (selectedDecal && toolMode === 'edit' && action.startsWith('orbit-')) return;
+      e.preventDefault();
+      camHeld.add(action);
+      document.querySelector(`.cam-pad [data-cam="${action}"]`)?.classList.add('held');
+      CAM_STEP[action]?.();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const action = KEY_TO_CAM[e.code];
+      if (!action) return;
+      camHeld.delete(action);
+      document.querySelector(`.cam-pad [data-cam="${action}"]`)?.classList.remove('held');
+    });
+
+    window.addEventListener('blur', () => {
+      camHeld.clear();
+      document.querySelectorAll('.cam-pad button.held').forEach((b) => b.classList.remove('held'));
+    });
+
+    scene.add(new THREE.HemisphereLight(0xfff1e4, 0x2a3340, 1.05));
+    const key = new THREE.DirectionalLight(0xffe2c8, 1.5);
+    key.position.set(2.2, 4, 2.5);
+    key.castShadow = true;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x8eb0ff, 0.45);
+    rim.position.set(-2.5, 1.5, -2);
+    scene.add(rim);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(2.2, 64),
+      new THREE.MeshStandardMaterial({ color: '#241c18', roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const skinFemale = new THREE.Color('#f0d0b8');
+    const skinMale = new THREE.Color('#e8c4a5');
+
+    function findBone(root, name) {
+      let found = null;
+      root.traverse((o) => {
+        if (o.isBone && o.name === name) found = o;
+      });
+      return found;
+    }
+
+    function findSkinnedMesh(root) {
+      let mesh = null;
+      root.traverse((o) => {
+        if (o.isSkinnedMesh && !mesh) mesh = o;
+      });
+      return mesh;
+    }
+
+    function findSkeletonBone(wrapObj, name) {
+      const mesh = wrapObj.userData.skinned || findSkinnedMesh(wrapObj);
+      if (mesh?.skeleton) {
+        const b = mesh.skeleton.bones.find((bone) => bone.name === name);
+        if (b) return b;
+      }
+      return findBone(wrapObj, name);
+    }
+
+    function prepareBody(gltf, genderKey) {
+      const root = gltf.scene;
+      root.name = genderKey;
+
+      // Нормализуем рост ~1.7 м по bbox
+      const box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      const targetHeight = 1.7;
+      const s = targetHeight / Math.max(size.y, 0.001);
+      root.scale.setScalar(s);
+      root.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(root);
+      root.position.y -= box2.min.y;
+      root.position.x = 0;
+      root.rotation.y = 0;
+
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          m.color = (genderKey === 'female' ? skinFemale : skinMale).clone();
+          m.roughness = 0.62;
+          m.metalness = 0.02;
+          m.side = THREE.FrontSide;
+          if ('map' in m) m.map = null;
+        });
+      });
+
+      const wrapper = new THREE.Group();
+      wrapper.name = `${genderKey}-wrap`;
+      wrapper.visible = genderKey === gender;
+      wrapper.add(root);
+      wrapper.userData.model = root;
+      wrapper.userData.baseScale = s;
+      wrapper.userData.gender = genderKey;
+      wrapper.userData.skinned = findSkinnedMesh(root);
+
+      const restPose = {};
+      root.updateMatrixWorld(true);
+      const skinned = wrapper.userData.skinned;
+      const bones = skinned?.skeleton?.bones || [];
+      bones.forEach((o) => {
+        restPose[o.name] = o.quaternion.clone();
+      });
+      // fallback: любые кости в графе
+      root.traverse((o) => {
+        if (!o.isBone || restPose[o.name]) return;
+        restPose[o.name] = o.quaternion.clone();
+      });
+      wrapper.userData.restPose = restPose;
+
+      scene.add(wrapper);
+      return wrapper;
+    }
+
+    const poseInputs = {
+      armL: document.getElementById('pose-arm-l'),
+      armLFwd: document.getElementById('pose-arm-l-fwd'),
+      elbowL: document.getElementById('pose-elbow-l'),
+      armR: document.getElementById('pose-arm-r'),
+      armRFwd: document.getElementById('pose-arm-r-fwd'),
+      elbowR: document.getElementById('pose-elbow-r'),
+      legL: document.getElementById('pose-leg-l'),
+      legLSide: document.getElementById('pose-leg-l-side'),
+      kneeL: document.getElementById('pose-knee-l'),
+      legR: document.getElementById('pose-leg-r'),
+      legRSide: document.getElementById('pose-leg-r-side'),
+      kneeR: document.getElementById('pose-knee-r'),
+      spine: document.getElementById('pose-spine'),
+      twist: document.getElementById('pose-twist'),
+    };
+
+    const _poseEuler = new THREE.Euler();
+    const _poseQuat = new THREE.Quaternion();
+
+    function deg(el) {
+      return THREE.MathUtils.degToRad(Number(el.value));
+    }
+
+    // Локальный доворот поверх rest-позы (кватернион, без ломания скина)
+    function setBonePoseLocal(wrapObj, name, rx, ry, rz) {
+      const bone = findSkeletonBone(wrapObj, name);
+      const rest = wrapObj.userData.restPose?.[name];
+      if (!bone || !rest) return;
+      _poseEuler.set(rx, ry, rz, 'XYZ');
+      _poseQuat.setFromEuler(_poseEuler);
+      bone.quaternion.copy(rest).multiply(_poseQuat);
+    }
+
+    function applyPose() {
+      const wrapObj = activeWrap();
+      if (!wrapObj?.userData.restPose) return;
+
+      // вверх ≈ отведение (Z), вперёд ≈ флексия (X); зеркалим правую сторону
+      setBonePoseLocal(wrapObj, 'upperarm_L', deg(poseInputs.armLFwd), 0, -deg(poseInputs.armL));
+      setBonePoseLocal(wrapObj, 'forearm_L', 0, -deg(poseInputs.elbowL), 0);
+      setBonePoseLocal(wrapObj, 'upperarm_R', deg(poseInputs.armRFwd), 0, deg(poseInputs.armR));
+      setBonePoseLocal(wrapObj, 'forearm_R', 0, deg(poseInputs.elbowR), 0);
+
+      setBonePoseLocal(wrapObj, 'thigh_L', -deg(poseInputs.legL), -deg(poseInputs.legLSide), 0);
+      setBonePoseLocal(wrapObj, 'shin_L', deg(poseInputs.kneeL), 0, 0);
+      setBonePoseLocal(wrapObj, 'thigh_R', -deg(poseInputs.legR), deg(poseInputs.legRSide), 0);
+      setBonePoseLocal(wrapObj, 'shin_R', deg(poseInputs.kneeR), 0, 0);
+
+      setBonePoseLocal(wrapObj, 'spine', deg(poseInputs.spine), deg(poseInputs.twist), 0);
+      setBonePoseLocal(wrapObj, 'chest', deg(poseInputs.spine) * 0.45, deg(poseInputs.twist) * 0.35, 0);
+
+      wrapObj.updateMatrixWorld(true);
+      const skinned = wrapObj.userData.skinned;
+      if (skinned?.skeleton) skinned.skeleton.update();
+      rebuildAllDecals();
+
+      const label = (id, el) => {
+        const node = document.getElementById(id);
+        if (node) node.textContent = `${el.value}°`;
+      };
+      label('pose-arm-l-val', poseInputs.armL);
+      label('pose-arm-l-fwd-val', poseInputs.armLFwd);
+      label('pose-elbow-l-val', poseInputs.elbowL);
+      label('pose-arm-r-val', poseInputs.armR);
+      label('pose-arm-r-fwd-val', poseInputs.armRFwd);
+      label('pose-elbow-r-val', poseInputs.elbowR);
+      label('pose-leg-l-val', poseInputs.legL);
+      label('pose-leg-l-side-val', poseInputs.legLSide);
+      label('pose-knee-l-val', poseInputs.kneeL);
+      label('pose-leg-r-val', poseInputs.legR);
+      label('pose-leg-r-side-val', poseInputs.legRSide);
+      label('pose-knee-r-val', poseInputs.kneeR);
+      label('pose-spine-val', poseInputs.spine);
+      label('pose-twist-val', poseInputs.twist);
+      scheduleProjectSave();
+    }
+
+    function resetPose() {
+      Object.values(poseInputs).forEach((el) => {
+        if (el) el.value = '0';
+      });
+      applyPose();
+    }
+
+    function activeWrap() {
+      return bodies[gender];
+    }
+
+    function activeMeshes() {
+      const meshes = [];
+      const wrapObj = activeWrap();
+      if (!wrapObj) return meshes;
+      wrapObj.traverse((o) => {
+        if (o.isMesh) meshes.push(o);
+      });
+      return meshes;
+    }
+
+    function currentPart() {
+      return PARTS.find((p) => p.id === partSelect.value) || PARTS[0];
+    }
+
+    function boneWorldPos(boneName, out = tmpV) {
+      const wrapObj = activeWrap();
+      if (!wrapObj) return out.set(0, 1, 0);
+      const bone = findBone(wrapObj, boneName);
+      if (!bone) return out.set(0, 1, 0);
+      bone.getWorldPosition(out);
+      return out;
+    }
+
+    function morphSoft(t, strength = 0.7) {
+      // 1.0 = нейтраль; уводим отклонения мягче, как у живого тела
+      return 1 + (Number(t) - 1) * strength;
+    }
+
+    function morphLabel(t, lo = 'уже', mid = 'норм.', hi = 'шире') {
+      if (t < 0.97) return lo;
+      if (t > 1.03) return hi;
+      return mid;
+    }
+
+    function applyMorphs() {
+      const wrapObj = activeWrap();
+      if (!wrapObj) return;
+      const model = wrapObj.userData.model;
+      const base = wrapObj.userData.baseScale || 1;
+
+      const hRaw = Number(heightInput.value);
+      const fatRaw = Number(weightInput.value);
+      const shRaw = Number(shouldersInput.value);
+      const hpRaw = Number(hipsInput.value);
+      const arRaw = Number(armsInput.value);
+      const lgRaw = Number(legsInput.value);
+
+      // Лёгкий половой bias, как в среднем у людей
+      const shBias = gender === 'male' ? 1.025 : 0.985;
+      const hpBias = gender === 'female' ? 1.03 : 0.985;
+
+      const h = morphSoft(hRaw, 1); // рост почти «как есть»
+      const fat = morphSoft(fatRaw, 0.85);
+      const sh = morphSoft(shRaw * shBias, 0.72);
+      const hp = morphSoft(hpRaw * hpBias, 0.72);
+      const ar = morphSoft(arRaw, 0.6);
+      const lg = morphSoft(lgRaw, 0.6);
+
+      // 1) Рост ≈ равномерный масштаб всего тела (в жизни так и есть)
+      // 2) Полнота расширяет в ширину/глубину, почти не «вытягивает» вверх
+      const uni = base * h;
+      const lat = Math.pow(fat, 0.62);
+      model.scale.set(uni * lat, uni, uni * lat);
+
+      // Сброс локальных скейл-костей, чтобы не копить артефакты
+      wrapObj.traverse((o) => {
+        if (o.isBone) o.scale.set(1, 1, 1);
+      });
+
+      const setBoneScale = (name, sx, sy = 1, sz = sx) => {
+        const b = findBone(wrapObj, name) || findSkeletonBone(wrapObj, name);
+        if (b) b.scale.set(sx, sy, sz);
+      };
+
+      // Плечи: ключицы + чуть груди. Руки слегка «подхватывают» плечи.
+      const clav = 1 + (sh - 1) * 0.9 + (ar - 1) * 0.22 + (fat - 1) * 0.12;
+      setBoneScale('clavicle_L', clav, 1, clav);
+      setBoneScale('clavicle_R', clav, 1, clav);
+
+      // Грудь: полнота + ширина плеч (без отдельного «раздува» от рук)
+      const chest = 1 + (fat - 1) * 0.5 + (sh - 1) * 0.32;
+      setBoneScale('chest', chest, 1, chest * 0.97);
+
+      // Талия/корпус: в жизни идёт за полнотой, а не за бёдрами/плечами по отдельности
+      const waist = 1 + (fat - 1) * 0.72 + (hp - 1) * 0.06 + (sh - 1) * 0.04;
+      setBoneScale('spine', waist, 1, waist);
+
+      // Бёдра: ширина таза + полнота + лёгкая связь с ногами
+      const hipsXZ = 1 + (hp - 1) * 0.82 + (fat - 1) * 0.38 + (lg - 1) * 0.18;
+      setBoneScale('hips', hipsXZ, 1, hipsXZ);
+
+      // Кисти/стопы — мягкий намёк на толщину конечностей (кости рук/ног не скейлим — ломает позу)
+      const hand = 1 + (ar - 1) * 0.45 + (fat - 1) * 0.18;
+      const foot = 1 + (lg - 1) * 0.4 + (fat - 1) * 0.14;
+      setBoneScale('hand_L', hand, 1, hand);
+      setBoneScale('hand_R', hand, 1, hand);
+      setBoneScale('foot_L', foot, 1, foot);
+      setBoneScale('foot_R', foot, 1, foot);
+
+      // Шея/голова чуть стабильнее при высоком росте (меньше «голова-шарик»)
+      const head = THREE.MathUtils.clamp(1 / Math.pow(h, 0.35), 0.92, 1.06);
+      setBoneScale('head', head, head, head);
+      setBoneScale('neck', 1 + (fat - 1) * 0.15, 1, 1 + (fat - 1) * 0.15);
+
+      applyPose();
+
+      document.getElementById('height-val').textContent = `${Math.round(170 * hRaw)} см`;
+      document.getElementById('weight-val').textContent = morphLabel(fatRaw, 'худее', 'норм.', 'полнее');
+      document.getElementById('shoulders-val').textContent = morphLabel(shRaw, 'уже', 'норм.', 'шире');
+      document.getElementById('hips-val').textContent = morphLabel(hpRaw, 'уже', 'норм.', 'шире');
+      document.getElementById('arms-val').textContent = morphLabel(arRaw, 'тоньше', 'норм.', 'массивнее');
+      document.getElementById('legs-val').textContent = morphLabel(lgRaw, 'тоньше', 'норм.', 'массивнее');
+      scheduleProjectSave();
+    }
+
+    function syncTransformLabels() {
+      document.getElementById('scale-val').textContent = Number(scaleInput.value).toFixed(1);
+      document.getElementById('stretch-x-val').textContent = Number(stretchXInput.value).toFixed(1);
+      document.getElementById('stretch-y-val').textContent = Number(stretchYInput.value).toFixed(1);
+      document.getElementById('rotate-val').textContent = `${rotateInput.value}°`;
+      document.getElementById('opacity-val').textContent = `${Math.round(Number(opacityInput.value) * 100)}%`;
+    }
+
+    function isLocked(mesh = selectedDecal) {
+      return !!(mesh && mesh.userData.locked);
+    }
+
+    function syncLockUi() {
+      if (!selectedDecal) {
+        selectionLabel.textContent = 'Ничего не выбрано';
+        lockBtn.disabled = true;
+        lockBtn.classList.remove('locked');
+        lockBtn.textContent = '🔓 Открыто';
+        transformBlock.classList.remove('is-locked');
+        syncFlipUi();
+        return;
+      }
+      const idx = decals.indexOf(selectedDecal) + 1;
+      const locked = isLocked(selectedDecal);
+      selectionLabel.textContent = locked ? `Выбрана #${idx} · 🔒` : `Выбрана #${idx}`;
+      lockBtn.disabled = false;
+      lockBtn.classList.toggle('locked', locked);
+      lockBtn.textContent = locked ? '🔒 Закрыто' : '🔓 Открыто';
+      lockBtn.title = locked
+        ? 'Разблокировать: снова можно двигать и менять'
+        : 'Заблокировать: нельзя сдвинуть, пока не откроешь';
+      transformBlock.classList.toggle('is-locked', locked);
+      syncFlipUi();
+    }
+
+    function setSelectionLabel() {
+      syncLockUi();
+    }
+
+    function toggleLockSelected() {
+      if (!selectedDecal) return;
+      pushUndo();
+      selectedDecal.userData.locked = !selectedDecal.userData.locked;
+      syncLockUi();
+      refreshLayersList();
+      scheduleProjectSave();
+      flashStatus(
+        selectedDecal.userData.locked
+          ? 'Тату заблокирована — сдвиг выключен'
+          : 'Тату разблокирована'
+      );
+    }
+
+    function selectDecal(entry) {
+      selectedDecal = entry;
+      if (!entry) {
+        syncLockUi();
+        refreshLayersList();
+        return;
+      }
+      scaleInput.value = entry.userData.scale;
+      stretchXInput.value = entry.userData.stretchX;
+      stretchYInput.value = entry.userData.stretchY;
+      rotateInput.value = entry.userData.rotation;
+      opacityInput.value = entry.userData.opacity;
+      syncTransformLabels();
+      syncLockUi();
+      syncFlipUi();
+      syncDecalMaterial(entry);
+      refreshLayersList();
+      if (toolMode !== 'edit') {
+        // при выборе из слоёв удобно сразу править
+      }
+    }
+
+    function syncFlipUi() {
+      const flipXBtn = document.getElementById('flip-x');
+      const flipYBtn = document.getElementById('flip-y');
+      const on = !!selectedDecal;
+      flipXBtn.disabled = !on || isLocked(selectedDecal);
+      flipYBtn.disabled = !on || isLocked(selectedDecal);
+      flipXBtn.classList.toggle('flip-on', !!(selectedDecal && selectedDecal.userData.flipX));
+      flipYBtn.classList.toggle('flip-on', !!(selectedDecal && selectedDecal.userData.flipY));
+      flipXBtn.textContent = selectedDecal?.userData.flipX ? '↔ Отражено' : '↔ Отразить';
+      flipYBtn.textContent = selectedDecal?.userData.flipY ? '↕ Отражено' : '↕ Вертикаль';
+    }
+
+    function toggleFlip(axis) {
+      if (!selectedDecal) return;
+      if (isLocked(selectedDecal)) {
+        flashStatus('Тату под замком — сначала 🔓');
+        return;
+      }
+      const key = axis === 'y' ? 'flipY' : 'flipX';
+      pushUndo();
+      selectedDecal.userData[key] = !selectedDecal.userData[key];
+      rebuildDecal(selectedDecal);
+      syncFlipUi();
+      scheduleProjectSave();
+      flashStatus(axis === 'y' ? 'Отражено сверху вниз' : 'Отражено слева направо');
+    }
+
+    function disposeDecal(mesh) {
+      disposeProjectionProxy(mesh.userData);
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+
+    function rebuildAllDecals() {
+      decals.forEach((d) => rebuildDecal(d));
+    }
+
+    function clearDecals({ persist = true } = {}) {
+      while (decals.length) disposeDecal(decals.pop());
+      selectDecal(null);
+      if (persist) scheduleProjectSave();
+    }
+
+    function deleteSelected() {
+      if (!selectedDecal) return;
+      if (isLocked(selectedDecal)) {
+        flashStatus('Сначала разблокируй тату (🔓)');
+        return;
+      }
+      pushUndo();
+      const i = decals.indexOf(selectedDecal);
+      if (i >= 0) decals.splice(i, 1);
+      disposeDecal(selectedDecal);
+      selectDecal(null);
+      refreshLayersList();
+      scheduleProjectSave();
+    }
+
+    function setGender(next) {
+      if (gender === next) return;
+      pushUndo();
+      gender = next;
+      clearDecals({ persist: false });
+      Object.entries(bodies).forEach(([key, wrapObj]) => {
+        if (wrapObj) wrapObj.visible = key === gender;
+      });
+      document.querySelectorAll('#gender-seg button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.gender === gender);
+      });
+      applyMorphs();
+      refreshLayersList();
+      scheduleProjectSave();
+    }
+
+    const _bakeV = new THREE.Vector3();
+
+    function disposeProjectionProxy(ud) {
+      if (!ud?.projectionProxy) return;
+      ud.projectionProxy.geometry.dispose();
+      ud.projectionProxy = null;
+    }
+
+    // DecalGeometry на SkinnedMesh иначе режет bind-pose → тату «под кожей»
+    function bakeProjectionProxy(target) {
+      if (!target?.isSkinnedMesh || typeof target.getVertexPosition !== 'function') {
+        return target;
+      }
+      target.updateMatrixWorld(true);
+      if (target.skeleton) target.skeleton.update();
+
+      const src = target.geometry;
+      const count = src.attributes.position.count;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        target.getVertexPosition(i, _bakeV);
+        positions[i * 3] = _bakeV.x;
+        positions[i * 3 + 1] = _bakeV.y;
+        positions[i * 3 + 2] = _bakeV.z;
+      }
+
+      const baked = new THREE.BufferGeometry();
+      baked.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      if (src.index) baked.setIndex(src.index.clone());
+      baked.computeVertexNormals();
+      baked.computeBoundingBox();
+      baked.computeBoundingSphere();
+
+      const proxy = new THREE.Mesh(baked);
+      proxy.matrix.copy(target.matrixWorld);
+      proxy.matrixWorld.copy(target.matrixWorld);
+      proxy.matrixAutoUpdate = false;
+      proxy.frustumCulled = false;
+      return proxy;
+    }
+
+    function orientationFromNormal(pos, normal, rotationDeg) {
+      orientationHelper.position.copy(pos);
+      orientationHelper.lookAt(pos.clone().add(normal));
+      // Decal projector: ось Z внутрь поверхности
+      const orientation = new THREE.Euler().setFromQuaternion(
+        orientationHelper.quaternion.clone(),
+        'XYZ'
+      );
+      orientation.z += THREE.MathUtils.degToRad(rotationDeg);
+      return orientation;
+    }
+
+    function decalSizeFrom(ud) {
+      const h = Number(heightInput.value);
+      // Чуть больше плоскость проекции — меньше обрезания краёв (уши и т.п.)
+      const base = 0.17 * ud.scale * h;
+      // Мелкая глубина: только «плёнка» на коже, без пробития насквозь
+      const depth = THREE.MathUtils.clamp(base * 0.3, 0.014, 0.042);
+      // Отрицательный размер = зеркало по оси (слева↔справа / сверху↔снизу)
+      const sx = base * ud.stretchX * (ud.flipX ? -1 : 1);
+      const sy = base * ud.stretchY * (ud.flipY ? -1 : 1);
+      return new THREE.Vector3(sx, sy, depth);
+    }
+
+    const _pruneA = new THREE.Vector3();
+    const _pruneB = new THREE.Vector3();
+    const _pruneC = new THREE.Vector3();
+    const _pruneAB = new THREE.Vector3();
+    const _pruneAC = new THREE.Vector3();
+    const _pruneFN = new THREE.Vector3();
+    const _pruneLocalN = new THREE.Vector3();
+    const _pruneNormalMat = new THREE.Matrix3();
+
+    // Убираем треугольники декали на «обратной» стороне объёма (сквозь руку)
+    function pruneDecalBackfaces(geometry, worldNormal, targetMesh) {
+      const pos = geometry.attributes.position;
+      if (!pos || pos.count < 3) return geometry;
+
+      _pruneNormalMat.getNormalMatrix(targetMesh.matrixWorld);
+      _pruneLocalN.copy(worldNormal).applyMatrix3(
+        _pruneNormalMat.clone().invert()
+      ).normalize();
+
+      const uv = geometry.attributes.uv;
+      const srcIndex = geometry.index;
+      const triVerts = [];
+      if (srcIndex) {
+        for (let i = 0; i < srcIndex.count; i++) triVerts.push(srcIndex.getX(i));
+      } else {
+        for (let i = 0; i < pos.count; i++) triVerts.push(i);
+      }
+
+      const newPos = [];
+      const newUv = [];
+      const newNorm = [];
+
+      for (let t = 0; t + 2 < triVerts.length; t += 3) {
+        const ia = triVerts[t];
+        const ib = triVerts[t + 1];
+        const ic = triVerts[t + 2];
+        _pruneA.fromBufferAttribute(pos, ia);
+        _pruneB.fromBufferAttribute(pos, ib);
+        _pruneC.fromBufferAttribute(pos, ic);
+        _pruneAB.subVectors(_pruneB, _pruneA);
+        _pruneAC.subVectors(_pruneC, _pruneA);
+        _pruneFN.crossVectors(_pruneAB, _pruneAC);
+        if (_pruneFN.lengthSq() < 1e-12) continue;
+        _pruneFN.normalize();
+        // Оставляем только грани, смотрящие туда же, куда нормаль клика
+        if (_pruneFN.dot(_pruneLocalN) < 0.2) continue;
+
+        for (const idx of [ia, ib, ic]) {
+          newPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+          if (uv) newUv.push(uv.getX(idx), uv.getY(idx));
+          newNorm.push(_pruneFN.x, _pruneFN.y, _pruneFN.z);
+        }
+      }
+
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(newPos, 3));
+      if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(newUv, 2));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(newNorm, 3));
+      geometry.dispose();
+      return g;
+    }
+
+    const inkVertexShader = `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+    const inkFragmentShader = `
+      uniform sampler2D map;
+      uniform float opacity;
+      uniform vec3 inkColor;
+      varying vec2 vUv;
+      void main() {
+        float ink = texture2D(map, vUv).a;
+        // Мягкий контур + «чернила в коже» через multiply (белый = кожа без изменений)
+        float strength = smoothstep(0.04, 0.62, ink) * opacity;
+        if (strength < 0.012) discard;
+        // Лёгкий тёплый черный, не 100% flat sticker
+        vec3 dark = inkColor;
+        vec3 outc = mix(vec3(1.0), dark, clamp(strength * 0.94, 0.0, 1.0));
+        gl_FragColor = vec4(outc, 1.0);
+      }
+    `;
+
+    function makeDecalMaterial(ud) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          map: { value: ud.map },
+          opacity: { value: ud.opacity },
+          inkColor: { value: new THREE.Color(0x1a120f) },
+        },
+        vertexShader: inkVertexShader,
+        fragmentShader: inkFragmentShader,
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -6,
+        polygonOffsetUnits: -6,
+        blending: THREE.MultiplyBlending,
+        side: THREE.FrontSide,
+        toneMapped: false,
+        fog: false,
+      });
+    }
+
+    function syncDecalMaterial(mesh) {
+      const ud = mesh.userData;
+      const mat = mesh.material;
+      if (mat?.uniforms) {
+        mat.uniforms.map.value = ud.map;
+        mat.uniforms.opacity.value = ud.opacity;
+        mat.uniforms.inkColor.value.setHex(0x1a120f);
+        mat.visible = ud.visible !== false;
+      }
+      mesh.visible = ud.visible !== false;
+    }
+
+    function buildDecalGeometry(ud) {
+      disposeProjectionProxy(ud);
+      const proxy = bakeProjectionProxy(ud.target);
+      if (proxy !== ud.target) ud.projectionProxy = proxy;
+      const orientation = orientationFromNormal(ud.position, ud.normal, ud.rotation);
+      let geo = new DecalGeometry(proxy, ud.position, orientation, decalSizeFrom(ud));
+      geo = pruneDecalBackfaces(geo, ud.normal, ud.target);
+      return geo;
+    }
+
+    function rebuildDecal(mesh) {
+      const ud = mesh.userData;
+      if (!ud.target || !ud.position || !ud.normal) return;
+      const geo = buildDecalGeometry(ud);
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+      syncDecalMaterial(mesh);
+      mesh.renderOrder = 10;
+    }
+
+    function applyTransformFromUi() {
+      syncTransformLabels();
+      if (!selectedDecal) return;
+      if (isLocked(selectedDecal)) {
+        // Вернуть слайдеры к сохранённым значениям
+        scaleInput.value = selectedDecal.userData.scale;
+        stretchXInput.value = selectedDecal.userData.stretchX;
+        stretchYInput.value = selectedDecal.userData.stretchY;
+        rotateInput.value = selectedDecal.userData.rotation;
+        opacityInput.value = selectedDecal.userData.opacity;
+        syncTransformLabels();
+        flashStatus('Тату под замком — сначала 🔓');
+        return;
+      }
+      const ud = selectedDecal.userData;
+      ud.scale = Number(scaleInput.value);
+      ud.stretchX = Number(stretchXInput.value);
+      ud.stretchY = Number(stretchYInput.value);
+      ud.rotation = Number(rotateInput.value);
+      ud.opacity = Number(opacityInput.value);
+      rebuildDecal(selectedDecal);
+      scheduleProjectSave();
+    }
+
+    function createDecal(intersect, map) {
+      pushUndo();
+      const n = intersect.face.normal.clone();
+      n.transformDirection(intersect.object.matrixWorld).normalize();
+      // Чуть над поверхностью — меньше z-fighting
+      const pos = intersect.point.clone().add(n.clone().multiplyScalar(0.002));
+      const mesh = addDecalMesh({
+        target: intersect.object,
+        position: pos,
+        normal: n,
+        scale: Number(scaleInput.value),
+        stretchX: Number(stretchXInput.value),
+        stretchY: Number(stretchYInput.value),
+        rotation: Number(rotateInput.value),
+        opacity: Number(opacityInput.value),
+        locked: false,
+        flipX: false,
+        flipY: false,
+        map,
+      });
+      selectDecal(mesh);
+      scheduleProjectSave();
+      return mesh;
+    }
+
+    function addDecalMesh({ target, position, normal, scale, stretchX, stretchY, rotation, opacity, locked, flipX, flipY, map, visible }) {
+      const ud = {
+        target,
+        position: position.clone(),
+        normal: normal.clone().normalize(),
+        scale,
+        stretchX,
+        stretchY,
+        rotation,
+        opacity,
+        locked: !!locked,
+        flipX: !!flipX,
+        flipY: !!flipY,
+        visible: visible !== false,
+        map,
+        projectionProxy: null,
+      };
+      const geo = buildDecalGeometry(ud);
+      const mat = makeDecalMaterial(ud);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 10;
+      mesh.userData = ud;
+      mesh.visible = ud.visible;
+      scene.add(mesh);
+      decals.push(mesh);
+      refreshLayersList();
+      return mesh;
+    }
+
+    function refreshLayersList() {
+      const list = document.getElementById('layers-list');
+      if (!list) return;
+      list.innerHTML = '';
+      if (!decals.length) {
+        list.innerHTML = '<div class="sub" style="margin:0">Пока пусто — поставь тату на тело</div>';
+        return;
+      }
+      decals.forEach((mesh, i) => {
+        const meta = findTattooMetaForMap(mesh.userData.map);
+        const row = document.createElement('div');
+        row.className = 'layer-row' + (mesh === selectedDecal ? ' active' : '');
+        row.innerHTML = `
+          <button type="button" data-vis title="Показать/скрыть">${mesh.userData.visible === false ? '🙈' : '👁'}</button>
+          <div class="name">${i + 1}. ${meta.name || 'Тату'}${mesh.userData.locked ? ' 🔒' : ''}</div>
+          <button type="button" data-del title="Удалить">×</button>
+        `;
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-vis]') || e.target.closest('[data-del]')) return;
+          toolMode = 'edit';
+          document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mode === 'edit');
+          });
+          selectDecal(mesh);
+        });
+        row.querySelector('[data-vis]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          pushUndo();
+          mesh.userData.visible = mesh.userData.visible === false;
+          mesh.visible = mesh.userData.visible !== false;
+          refreshLayersList();
+          scheduleProjectSave();
+        });
+        row.querySelector('[data-del]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (mesh.userData.locked) {
+            flashStatus('Сначала разблокируй');
+            return;
+          }
+          pushUndo();
+          const idx = decals.indexOf(mesh);
+          if (idx >= 0) decals.splice(idx, 1);
+          if (selectedDecal === mesh) selectDecal(null);
+          disposeDecal(mesh);
+          refreshLayersList();
+          scheduleProjectSave();
+        });
+        list.appendChild(row);
+      });
+    }
+
+    function primaryBodyMesh() {
+      const wrapObj = activeWrap();
+      if (wrapObj?.userData.skinned) return wrapObj.userData.skinned;
+      const meshes = activeMeshes();
+      return meshes[0] || null;
+    }
+
+    function resolveTextureFromSave(t) {
+      const file = String(t.file || '').replace(/\?.*$/, '');
+      const id = t.id || '';
+      let idx = tattooMeta.findIndex((m) => m.id === id);
+      if (idx < 0 && file) {
+        idx = tattooMeta.findIndex((m) => m.file === file || String(m.file).replace(/\?.*$/, '') === file);
+      }
+      if (idx < 0 && t.sketch) {
+        idx = tattooMeta.findIndex((m) => m.name === t.sketch);
+      }
+      if (idx < 0) return null;
+      return tattooTextures[idx] || null;
+    }
+
+    function hitAllowed(point) {
+      const part = currentPart();
+      if (part.id === 'full') return true;
+      const center = boneWorldPos(part.bone);
+      const radius = part.radius * Number(heightInput.value) * Math.max(1, Number(weightInput.value));
+      return point.distanceTo(center) <= radius;
+    }
+
+    function setMouseFromEvent(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+    }
+
+    function bodyHit() {
+      const hits = raycaster.intersectObjects(activeMeshes(), true);
+      return hits.find((h) => h.face) || null;
+    }
+
+    function decalHit() {
+      const hits = raycaster.intersectObjects(decals, false);
+      return hits[0] || null;
+    }
+
+    function moveSelectedToHit(hit) {
+      if (!selectedDecal || !hit?.face) return;
+      if (isLocked(selectedDecal)) return;
+      const n = hit.face.normal.clone();
+      n.transformDirection(hit.object.matrixWorld).normalize();
+      selectedDecal.userData.target = hit.object;
+      selectedDecal.userData.position.copy(hit.point).add(n.clone().multiplyScalar(0.002));
+      selectedDecal.userData.normal.copy(n);
+      rebuildDecal(selectedDecal);
+      scheduleProjectSave();
+    }
+
+    // ——— Figma-like transform gizmo (рамка + 8 точек + поворот) ———
+    const xformLayer = document.getElementById('xform-layer');
+    const xformBox = document.getElementById('xform-box');
+    const xformHint = document.getElementById('xform-hint');
+    const _xfRight = new THREE.Vector3();
+    const _xfUp = new THREE.Vector3();
+    const _xfQuat = new THREE.Quaternion();
+    const _xfEuler = new THREE.Euler();
+    const _xfCenter = new THREE.Vector3();
+    const _xfTmp = new THREE.Vector3();
+    const _xfPlane = new THREE.Plane();
+    const _xfHit = new THREE.Vector3();
+    const _xfLocal = new THREE.Vector2();
+
+    const HANDLE_LOCAL = {
+      nw: [-1, 1], n: [0, 1], ne: [1, 1],
+      e: [1, 0], se: [1, -1], s: [0, -1],
+      sw: [-1, -1], w: [-1, 0],
+    };
+
+    let xformDrag = null; // { mode, start... }
+
+    function getDecalFrame(ud) {
+      _xfEuler.copy(orientationFromNormal(ud.position, ud.normal, ud.rotation));
+      _xfQuat.setFromEuler(_xfEuler);
+      _xfRight.set(1, 0, 0).applyQuaternion(_xfQuat).normalize();
+      _xfUp.set(0, 1, 0).applyQuaternion(_xfQuat).normalize();
+      const size = decalSizeFrom(ud);
+      const halfW = Math.abs(size.x) * 0.5;
+      const halfH = Math.abs(size.y) * 0.5;
+      return {
+        center: ud.position,
+        right: _xfRight.clone(),
+        up: _xfUp.clone(),
+        halfW,
+        halfH,
+        quat: _xfQuat.clone(),
+      };
+    }
+
+    function worldToScreen(world, out = { x: 0, y: 0, visible: true }) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      _xfTmp.copy(world).project(camera);
+      out.visible = _xfTmp.z > -1 && _xfTmp.z < 1;
+      out.x = (_xfTmp.x * 0.5 + 0.5) * rect.width;
+      out.y = (-_xfTmp.y * 0.5 + 0.5) * rect.height;
+      return out;
+    }
+
+    function pointerOnDecalPlane(clientX, clientY, ud) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      _xfPlane.setFromNormalAndCoplanarPoint(ud.normal, ud.position);
+      if (!raycaster.ray.intersectPlane(_xfPlane, _xfHit)) return null;
+      return _xfHit.clone();
+    }
+
+    function worldToLocalOnDecal(worldPoint, frame) {
+      const rel = worldPoint.clone().sub(frame.center);
+      return new THREE.Vector2(rel.dot(frame.right), rel.dot(frame.up));
+    }
+
+    function syncUiFromDecal(mesh) {
+      if (!mesh) return;
+      const ud = mesh.userData;
+      scaleInput.value = ud.scale;
+      stretchXInput.value = ud.stretchX;
+      stretchYInput.value = ud.stretchY;
+      rotateInput.value = ((ud.rotation % 360) + 360) % 360;
+      opacityInput.value = ud.opacity;
+      syncTransformLabels();
+      syncFlipUi();
+    }
+
+    function applyDecalSizeFromHalves(ud, halfW, halfH) {
+      const h = Number(heightInput.value);
+      const sx = Math.max(0.08, halfW) / (0.17 * h);
+      const sy = Math.max(0.08, halfH) / (0.17 * h);
+      // scale * stretch: геометрическое среднее → scale, отношение → stretch
+      let scale = Math.sqrt(Math.max(1e-6, sx * sy));
+      let stretchX = sx / scale;
+      let stretchY = sy / scale;
+      scale = THREE.MathUtils.clamp(scale, 0.25, 3.2);
+      stretchX = THREE.MathUtils.clamp(stretchX, 0.35, 2.5);
+      stretchY = THREE.MathUtils.clamp(stretchY, 0.35, 2.5);
+      ud.scale = scale;
+      ud.stretchX = stretchX;
+      ud.stretchY = stretchY;
+    }
+
+    function updateXformGizmo() {
+      const show = toolMode === 'edit' && selectedDecal && !xformDrag?.hideBox;
+      if (!show) {
+        xformLayer.classList.add('hidden');
+        xformHint.classList.add('hidden');
+        return;
+      }
+      if (isLocked(selectedDecal) && !xformDrag) {
+        // show box but no interaction — still useful
+      }
+      const frame = getDecalFrame(selectedDecal.userData);
+      const c = worldToScreen(frame.center);
+      const e = worldToScreen(frame.center.clone().add(frame.right.clone().multiplyScalar(frame.halfW)));
+      const n = worldToScreen(frame.center.clone().add(frame.up.clone().multiplyScalar(frame.halfH)));
+      if (!c.visible) {
+        xformLayer.classList.add('hidden');
+        return;
+      }
+      const w = Math.max(24, Math.hypot(e.x - c.x, e.y - c.y) * 2);
+      const h = Math.max(24, Math.hypot(n.x - c.x, n.y - c.y) * 2);
+      // screen rotation of local right axis
+      const ang = Math.atan2(e.y - c.y, e.x - c.x);
+      xformLayer.classList.remove('hidden');
+      xformHint.classList.toggle('hidden', !!xformDrag);
+      xformBox.style.width = `${w}px`;
+      xformBox.style.height = `${h}px`;
+      xformBox.style.transform = `translate(${c.x - w / 2}px, ${c.y - h / 2}px) rotate(${ang}rad)`;
+
+      const locked = isLocked(selectedDecal);
+      xformBox.querySelectorAll('.xf-h, .xf-rot, .xf-hit').forEach((el) => {
+        el.style.pointerEvents = locked ? 'none' : 'auto';
+        el.style.opacity = locked ? '0.45' : '1';
+      });
+
+      // place handles in box local coords
+      const posMap = {
+        nw: [0, 0], n: [50, 0], ne: [100, 0],
+        e: [100, 50], se: [100, 100], s: [50, 100],
+        sw: [0, 100], w: [0, 50],
+      };
+      Object.entries(posMap).forEach(([key, [px, py]]) => {
+        const el = xformBox.querySelector(`.xf-h[data-h="${key}"]`);
+        if (!el) return;
+        el.style.left = `${px}%`;
+        el.style.top = `${py}%`;
+      });
+    }
+
+    function beginXformDrag(mode, event) {
+      if (!selectedDecal || isLocked(selectedDecal)) return;
+      if (toolMode !== 'edit') return;
+      event.preventDefault();
+      event.stopPropagation();
+      pushUndo();
+      const ud = selectedDecal.userData;
+      const frame = getDecalFrame(ud);
+      const planePt = pointerOnDecalPlane(event.clientX, event.clientY, ud);
+      const local = planePt ? worldToLocalOnDecal(planePt, frame) : new THREE.Vector2();
+      xformDrag = {
+        mode,
+        pointerId: event.pointerId,
+        shift: event.shiftKey,
+        alt: event.altKey,
+        meta: event.metaKey || event.ctrlKey,
+        startScale: ud.scale,
+        startStretchX: ud.stretchX,
+        startStretchY: ud.stretchY,
+        startRot: ud.rotation,
+        startPos: ud.position.clone(),
+        startNormal: ud.normal.clone(),
+        startHalfW: frame.halfW,
+        startHalfH: frame.halfH,
+        startAspect: frame.halfW / Math.max(1e-6, frame.halfH),
+        startLocal: local.clone(),
+        frame,
+        startAngle: Math.atan2(local.y, local.x),
+      };
+      controls.enabled = false;
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch (_) {}
+    }
+
+    function onXformPointerMove(event) {
+      if (!xformDrag || !selectedDecal) return;
+      const ud = selectedDecal.userData;
+      const shift = event.shiftKey || xformDrag.shift;
+      const alt = event.altKey || xformDrag.alt;
+      const mode = xformDrag.mode;
+      const frame = getDecalFrame({
+        ...ud,
+        scale: xformDrag.startScale,
+        stretchX: xformDrag.startStretchX,
+        stretchY: xformDrag.startStretchY,
+        rotation: xformDrag.startRot,
+        position: xformDrag.startPos,
+        normal: xformDrag.startNormal,
+        flipX: ud.flipX,
+        flipY: ud.flipY,
+      });
+      // use start frame axes (stable while dragging)
+      frame.right.copy(xformDrag.frame.right);
+      frame.up.copy(xformDrag.frame.up);
+      frame.center.copy(xformDrag.startPos);
+
+      if (mode === 'move') {
+        setMouseFromEvent(event);
+        const hit = bodyHit();
+        if (hit && hitAllowed(hit.point)) {
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+          ud.target = hit.object;
+          ud.position.copy(hit.point).addScaledVector(n, 0.002);
+          ud.normal.copy(n);
+          rebuildDecal(selectedDecal);
+          syncUiFromDecal(selectedDecal);
+        }
+        return;
+      }
+
+      if (mode === 'rot') {
+        const pt = pointerOnDecalPlane(event.clientX, event.clientY, {
+          position: xformDrag.startPos,
+          normal: xformDrag.startNormal,
+        });
+        if (!pt) return;
+        const local = worldToLocalOnDecal(pt, {
+          center: xformDrag.startPos,
+          right: xformDrag.frame.right,
+          up: xformDrag.frame.up,
+        });
+        let ang = Math.atan2(local.y, local.x) - xformDrag.startAngle;
+        let deg = THREE.MathUtils.radToDeg(ang) + xformDrag.startRot;
+        if (shift) deg = Math.round(deg / 15) * 15;
+        ud.rotation = ((deg % 360) + 360) % 360;
+        ud.position.copy(xformDrag.startPos);
+        ud.normal.copy(xformDrag.startNormal);
+        rebuildDecal(selectedDecal);
+        syncUiFromDecal(selectedDecal);
+        return;
+      }
+
+      // scale / stretch handles
+      const signs = HANDLE_LOCAL[mode];
+      if (!signs) return;
+      const [sx, sy] = signs;
+      const pt = pointerOnDecalPlane(event.clientX, event.clientY, {
+        position: xformDrag.startPos,
+        normal: xformDrag.startNormal,
+      });
+      if (!pt) return;
+
+      if (alt) {
+        // от центра (как ⌥ в Figma)
+        const local = worldToLocalOnDecal(pt, {
+          center: xformDrag.startPos,
+          right: xformDrag.frame.right,
+          up: xformDrag.frame.up,
+        });
+        let halfW = sx !== 0 ? Math.abs(local.x) : xformDrag.startHalfW;
+        let halfH = sy !== 0 ? Math.abs(local.y) : xformDrag.startHalfH;
+        if (shift && sx !== 0 && sy !== 0) {
+          const aspect = xformDrag.startAspect;
+          const candW = Math.abs(local.x);
+          const candH = Math.abs(local.y);
+          if (candW / Math.max(1e-6, aspect) > candH) {
+            halfW = candW;
+            halfH = candW / aspect;
+          } else {
+            halfH = candH;
+            halfW = candH * aspect;
+          }
+        } else if (shift && (sx === 0 || sy === 0)) {
+          // сторона + shift → равномерный scale
+          const ratio = sx !== 0
+            ? Math.abs(local.x) / Math.max(1e-6, xformDrag.startHalfW)
+            : Math.abs(local.y) / Math.max(1e-6, xformDrag.startHalfH);
+          halfW = xformDrag.startHalfW * ratio;
+          halfH = xformDrag.startHalfH * ratio;
+        }
+        ud.position.copy(xformDrag.startPos);
+        ud.normal.copy(xformDrag.startNormal);
+        applyDecalSizeFromHalves(ud, halfW, halfH);
+      } else {
+        // противоположный угол/сторона зафиксированы
+        const fixX = -sx * xformDrag.startHalfW;
+        const fixY = -sy * xformDrag.startHalfH;
+        const fixed = xformDrag.startPos.clone()
+          .add(xformDrag.frame.right.clone().multiplyScalar(fixX))
+          .add(xformDrag.frame.up.clone().multiplyScalar(fixY));
+        const localFix = new THREE.Vector2(fixX, fixY);
+        const localMove = worldToLocalOnDecal(pt, {
+          center: xformDrag.startPos,
+          right: xformDrag.frame.right,
+          up: xformDrag.frame.up,
+        });
+        let x0 = sx !== 0 ? localFix.x : -xformDrag.startHalfW;
+        let x1 = sx !== 0 ? localMove.x : xformDrag.startHalfW;
+        let y0 = sy !== 0 ? localFix.y : -xformDrag.startHalfH;
+        let y1 = sy !== 0 ? localMove.y : xformDrag.startHalfH;
+        if (sx !== 0 && x1 < x0) [x0, x1] = [x1, x0];
+        if (sy !== 0 && y1 < y0) [y0, y1] = [y1, y0];
+        let halfW = Math.max(0.01, (x1 - x0) * 0.5);
+        let halfH = Math.max(0.01, (y1 - y0) * 0.5);
+        let cx = (x0 + x1) * 0.5;
+        let cy = (y0 + y1) * 0.5;
+        if (shift && sx !== 0 && sy !== 0) {
+          const aspect = xformDrag.startAspect;
+          const mid = new THREE.Vector2(cx, cy);
+          // keep aspect around center of new box
+          if (halfW / halfH > aspect) halfH = halfW / aspect;
+          else halfW = halfH * aspect;
+        } else if (shift && (sx === 0 || sy === 0)) {
+          const ratio = sx !== 0
+            ? (halfW / Math.max(1e-6, xformDrag.startHalfW))
+            : (halfH / Math.max(1e-6, xformDrag.startHalfH));
+          halfW = xformDrag.startHalfW * ratio;
+          halfH = xformDrag.startHalfH * ratio;
+          // keep fixed edge
+          if (sx > 0) { cx = fixX + halfW; cy = 0; }
+          else if (sx < 0) { cx = fixX - halfW; cy = 0; }
+          else if (sy > 0) { cy = fixY + halfH; cx = 0; }
+          else { cy = fixY - halfH; cx = 0; }
+        }
+        ud.position.copy(xformDrag.startPos)
+          .add(xformDrag.frame.right.clone().multiplyScalar(cx))
+          .add(xformDrag.frame.up.clone().multiplyScalar(cy));
+        // snap back onto body
+        setMouseFromEvent(event);
+        // project position along normal onto mesh via ray from camera through screen of new pos — or raycast from offset
+        const probe = ud.position.clone().add(xformDrag.startNormal.clone().multiplyScalar(0.05));
+        const dir = xformDrag.startNormal.clone().negate();
+        raycaster.set(probe, dir);
+        const hits = raycaster.intersectObjects(activeMeshes(), true);
+        if (hits[0]?.face) {
+          const n = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld).normalize();
+          ud.target = hits[0].object;
+          ud.position.copy(hits[0].point).add(n.clone().multiplyScalar(0.002));
+          ud.normal.copy(n);
+        } else {
+          ud.normal.copy(xformDrag.startNormal);
+        }
+        applyDecalSizeFromHalves(ud, halfW, halfH);
+      }
+      rebuildDecal(selectedDecal);
+      syncUiFromDecal(selectedDecal);
+    }
+
+    function endXformDrag(event) {
+      if (!xformDrag) return;
+      try { event?.currentTarget?.releasePointerCapture?.(xformDrag.pointerId); } catch (_) {}
+      xformDrag = null;
+      controls.enabled = true;
+      scheduleProjectSave();
+    }
+
+    xformBox.addEventListener('pointerdown', (e) => {
+      const t = e.target.closest('[data-h]');
+      if (!t) return;
+      beginXformDrag(t.dataset.h, e);
+    });
+    xformBox.addEventListener('pointermove', onXformPointerMove);
+    xformBox.addEventListener('pointerup', endXformDrag);
+    xformBox.addEventListener('pointercancel', endXformDrag);
+
+    function onCanvasClick(event) {
+      if (toolMode === 'orbit') return;
+      if (event.altKey || event.button === 1) return;
+      setMouseFromEvent(event);
+
+      if (toolMode === 'edit') {
+        const dHit = decalHit();
+        if (dHit) {
+          selectDecal(dHit.object);
+          if (isLocked(dHit.object)) {
+            flashStatus('Выбрана под замком — нажми 🔓 чтобы двигать');
+          }
+          return;
+        }
+        const hit = bodyHit();
+        if (hit && selectedDecal) {
+          if (isLocked(selectedDecal)) {
+            flashStatus('Тату под замком — сначала 🔓');
+            return;
+          }
+          if (!hitAllowed(hit.point)) return;
+          moveSelectedToHit(hit);
+        }
+        return;
+      }
+
+      // place
+      const hit = bodyHit();
+      if (!hit) return;
+      if (!hitAllowed(hit.point)) {
+        statusEl.textContent = 'Клик вне выбранной зоны — смени часть тела или кликни ближе';
+        statusEl.classList.remove('hidden');
+        setTimeout(() => statusEl.classList.add('hidden'), 1400);
+        return;
+      }
+      const map = tattooTextures[selectedTattoo];
+      if (!map) return;
+      createDecal(hit, map);
+      // Остаёмся в «Поставить» — можно сразу кликать дальше и копить тату на теле
+      statusEl.textContent = `Поставлено: ${decals.length}. Кликай ещё или жми «Править».`;
+      statusEl.classList.remove('hidden');
+      setTimeout(() => statusEl.classList.add('hidden'), 1600);
+      controls.enabled = true;
+    }
+
+    let downX = 0;
+    let downY = 0;
+    let moved = false;
+    let pointerOnCanvas = false;
+    let downButton = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerOnCanvas = true;
+      downX = e.clientX;
+      downY = e.clientY;
+      downButton = e.button;
+      moved = false;
+      draggingTattoo = false;
+
+      // Тату тянем только ЛКМ в режиме Править и если не под замком
+      if (toolMode !== 'edit' || e.button !== 0) return;
+      setMouseFromEvent(e);
+      const dHit = decalHit();
+      if (dHit) {
+        selectDecal(dHit.object);
+        if (isLocked(dHit.object)) {
+          flashStatus('Под замком — сдвиг выключен');
+          return;
+        }
+        pushUndo();
+        draggingTattoo = true;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(e.pointerId);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!pointerOnCanvas) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) moved = true;
+      if (!draggingTattoo || !selectedDecal) return;
+      setMouseFromEvent(e);
+      const hit = bodyHit();
+      if (hit && hitAllowed(hit.point)) moveSelectedToHit(hit);
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!pointerOnCanvas) return;
+      pointerOnCanvas = false;
+      if (draggingTattoo) {
+        draggingTattoo = false;
+        controls.enabled = true;
+        try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+      // Ставим тату только коротким ЛКМ-кликом (без драга)
+      if (downButton === 0 && !moved && toolMode !== 'orbit') onCanvasClick(e);
+    });
+
+    document.querySelectorAll('#gender-seg button').forEach((btn) => {
+      btn.addEventListener('click', () => setGender(btn.dataset.gender));
+    });
+    document.querySelectorAll('#mode-seg [data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        toolMode = btn.dataset.mode;
+        document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === toolMode);
+        });
+        // В «Поставить» снимаем выделение, чтобы клик добавлял новую, а не двигал старую
+        if (toolMode === 'place' && selectedDecal) {
+          syncDecalMaterial(selectedDecal);
+          selectDecal(null);
+        }
+        controls.enabled = true;
+      });
+    });
+    document.getElementById('clear').addEventListener('click', clearDecals);
+    document.getElementById('delete-selected').addEventListener('click', deleteSelected);
+    lockBtn.addEventListener('click', toggleLockSelected);
+    document.getElementById('flip-x').addEventListener('click', () => toggleFlip('x'));
+    document.getElementById('flip-y').addEventListener('click', () => toggleFlip('y'));
+
+    function flashStatus(msg, ms = 1800) {
+      statusEl.textContent = msg;
+      statusEl.classList.remove('hidden');
+      setTimeout(() => statusEl.classList.add('hidden'), ms);
+    }
+
+    function stampName(prefix, ext) {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${prefix}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${ext}`;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2500);
+    }
+
+    function findTattooMetaForMap(map) {
+      const idx = tattooTextures.indexOf(map);
+      if (idx >= 0) return tattooMeta[idx] || { name: `tattoo-${idx}`, file: `tattoo-${idx}.png` };
+      return { name: 'tattoo', file: 'tattoo.png' };
+    }
+
+    async function exportPhoto({ story = false } = {}) {
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (w < 8 || h < 8) return;
+      const prevPR = renderer.getPixelRatio();
+      const wasXform = !xformLayer.classList.contains('hidden');
+      xformLayer.classList.add('hidden');
+      xformHint.classList.add('hidden');
+      const scale = Math.min(3, Math.max(2, 2200 / Math.max(w, h)));
+      renderer.setPixelRatio(scale);
+      renderer.setSize(w, h, false);
+      controls.update();
+      renderer.render(scene, camera);
+      let blob;
+      if (story) {
+        const src = renderer.domElement;
+        const outW = 1080;
+        const outH = 1920;
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        const srcW = src.width;
+        const srcH = src.height;
+        const srcAspect = srcW / srcH;
+        const dstAspect = outW / outH;
+        let sw; let sh; let sx; let sy;
+        if (srcAspect > dstAspect) {
+          sh = srcH;
+          sw = srcH * dstAspect;
+          sx = (srcW - sw) * 0.5;
+          sy = 0;
+        } else {
+          sw = srcW;
+          sh = srcW / dstAspect;
+          sx = 0;
+          sy = (srcH - sh) * 0.5;
+        }
+        ctx.fillStyle = '#161210';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
+        blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      } else {
+        blob = await new Promise((resolve) => renderer.domElement.toBlob(resolve, 'image/png'));
+      }
+      renderer.setPixelRatio(prevPR);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, camera);
+      if (wasXform) xformLayer.classList.remove('hidden');
+      if (!blob) {
+        flashStatus('Не удалось сохранить фото');
+        return;
+      }
+      downloadBlob(blob, stampName(story ? 'tattoo-story' : 'tattoo-photo', 'png'));
+      flashStatus(story ? 'Сторис 9:16 сохранён' : 'Фото сохранено');
+    }
+
+    async function exportGLB() {
+      const wrapObj = activeWrap();
+      if (!wrapObj) {
+        flashStatus('Модель ещё не загружена');
+        return;
+      }
+      flashStatus('Собираю GLB…', 4000);
+      const group = new THREE.Group();
+      group.name = 'tattoo-fit-export';
+      scene.add(group);
+      const parked = [];
+      const park = (obj) => {
+        if (!obj?.parent) return;
+        parked.push({ obj, parent: obj.parent });
+        group.attach(obj); // сохраняем world-трансформ
+      };
+      park(wrapObj);
+      decals.forEach((d) => park(d));
+
+      const exporter = new GLTFExporter();
+      try {
+        const result = await new Promise((resolve, reject) => {
+          exporter.parse(
+            group,
+            (res) => resolve(res),
+            (err) => reject(err),
+            {
+              binary: true,
+              onlyVisible: true,
+              embedImages: true,
+              maxTextureSize: 2048,
+            }
+          );
+        });
+        const blob = result instanceof ArrayBuffer
+          ? new Blob([result], { type: 'model/gltf-binary' })
+          : new Blob([JSON.stringify(result)], { type: 'model/gltf+json' });
+        downloadBlob(blob, stampName('tattoo-model', result instanceof ArrayBuffer ? 'glb' : 'gltf'));
+        flashStatus('3D-модель сохранена (GLB)');
+      } catch (err) {
+        console.error(err);
+        flashStatus('Ошибка экспорта 3D');
+      } finally {
+        parked.forEach(({ obj, parent }) => parent.attach(obj));
+        scene.remove(group);
+      }
+    }
+
+    const PROJECT_KEY = 'tattoo-fit-project-v1'; // legacy single
+    const LIB_KEY = 'tattoo-fit-library-v1';
+    const ONBOARD_KEY = 'tattoo-fit-onboard-v1';
+    let projectSaveTimer = null;
+    let projectRestoreDone = false;
+    let undoQuiet = false;
+    const undoStack = [];
+    const redoStack = [];
+    let projectLib = { activeId: 'p1', projects: [{ id: 'p1', name: 'Проект 1', data: null }] };
+
+    function buildProjectSnapshot() {
+      const placements = decals.map((mesh, i) => {
+        const ud = mesh.userData;
+        const meta = findTattooMetaForMap(ud.map);
+        return {
+          index: i + 1,
+          id: meta.id || null,
+          sketch: meta.name,
+          file: String(meta.file || '').replace(/\?.*$/, ''),
+          position: ud.position.toArray(),
+          normal: ud.normal.toArray(),
+          scale: ud.scale,
+          stretchX: ud.stretchX,
+          stretchY: ud.stretchY,
+          rotation: ud.rotation,
+          opacity: ud.opacity,
+          locked: !!ud.locked,
+          flipX: !!ud.flipX,
+          flipY: !!ud.flipY,
+          visible: ud.visible !== false,
+        };
+      });
+      return {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        gender,
+        part: partSelect.value,
+        morphs: {
+          height: Number(heightInput.value),
+          weight: Number(weightInput.value),
+          shoulders: Number(shouldersInput.value),
+          hips: Number(hipsInput.value),
+          arms: Number(armsInput.value),
+          legs: Number(legsInput.value),
+        },
+        pose: Object.fromEntries(
+          Object.entries(poseInputs).map(([k, el]) => [k, Number(el.value)])
+        ),
+        tattoos: placements,
+      };
+    }
+
+    function pushUndo() {
+      if (undoQuiet || !projectRestoreDone) return;
+      try {
+        undoStack.push(JSON.stringify(buildProjectSnapshot()));
+        if (undoStack.length > 50) undoStack.shift();
+        redoStack.length = 0;
+      } catch (_) {}
+    }
+
+    function applyProjectData(project, { toast = false } = {}) {
+      if (!project || project.version !== 1) return 0;
+      if (project.part) partSelect.value = project.part;
+      const morphs = project.morphs || {};
+      const clampInput = (el, v) => {
+        if (v == null || !el) return;
+        el.value = THREE.MathUtils.clamp(Number(v), Number(el.min), Number(el.max));
+      };
+      clampInput(heightInput, morphs.height);
+      clampInput(weightInput, morphs.weight);
+      clampInput(shouldersInput, morphs.shoulders);
+      clampInput(hipsInput, morphs.hips);
+      clampInput(armsInput, morphs.arms);
+      clampInput(legsInput, morphs.legs);
+
+      const pose = project.pose || {};
+      Object.entries(poseInputs).forEach(([k, el]) => {
+        if (pose[k] != null) el.value = pose[k];
+      });
+
+      if (project.gender && project.gender !== gender) {
+        gender = project.gender;
+        Object.entries(bodies).forEach(([key, wrapObj]) => {
+          if (wrapObj) wrapObj.visible = key === gender;
+        });
+        document.querySelectorAll('#gender-seg button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.gender === gender);
+        });
+      }
+
+      applyMorphs();
+      clearDecals({ persist: false });
+      const target = primaryBodyMesh();
+      const list = Array.isArray(project.tattoos) ? project.tattoos : [];
+      let placed = 0;
+      list.forEach((t) => {
+        const map = resolveTextureFromSave(t);
+        if (!map || !target || !t.position || !t.normal) return;
+        addDecalMesh({
+          target,
+          position: new THREE.Vector3().fromArray(t.position),
+          normal: new THREE.Vector3().fromArray(t.normal),
+          scale: t.scale ?? 1,
+          stretchX: t.stretchX ?? 1,
+          stretchY: t.stretchY ?? 1,
+          rotation: t.rotation ?? 0,
+          opacity: t.opacity ?? 0.9,
+          locked: !!t.locked,
+          flipX: !!t.flipX,
+          flipY: !!t.flipY,
+          visible: t.visible !== false,
+          map,
+        });
+        placed += 1;
+      });
+      selectDecal(null);
+      refreshLayersList();
+      if (toast && placed) flashStatus(`Восстановлено тату: ${placed}`, 2200);
+      return placed;
+    }
+
+    function undo() {
+      if (!undoStack.length) {
+        flashStatus('Нечего отменять');
+        return;
+      }
+      redoStack.push(JSON.stringify(buildProjectSnapshot()));
+      const prev = undoStack.pop();
+      undoQuiet = true;
+      try { applyProjectData(JSON.parse(prev)); } catch (e) { console.error(e); }
+      undoQuiet = false;
+      scheduleProjectSave();
+      flashStatus('Отмена');
+    }
+
+    function redo() {
+      if (!redoStack.length) {
+        flashStatus('Нечего повторять');
+        return;
+      }
+      undoStack.push(JSON.stringify(buildProjectSnapshot()));
+      const next = redoStack.pop();
+      undoQuiet = true;
+      try { applyProjectData(JSON.parse(next)); } catch (e) { console.error(e); }
+      undoQuiet = false;
+      scheduleProjectSave();
+      flashStatus('Повтор');
+    }
+
+    function loadLibrary() {
+      try {
+        const raw = localStorage.getItem(LIB_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.projects?.length) projectLib = parsed;
+        } else {
+          // миграция со старого одиночного сейва
+          const legacy = localStorage.getItem(PROJECT_KEY);
+          if (legacy) {
+            projectLib.projects[0].data = JSON.parse(legacy);
+          }
+        }
+      } catch (_) {}
+    }
+
+    function persistLibrary() {
+      try {
+        localStorage.setItem(LIB_KEY, JSON.stringify(projectLib));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function activeProject() {
+      return projectLib.projects.find((p) => p.id === projectLib.activeId) || projectLib.projects[0];
+    }
+
+    function refreshProjectSelect() {
+      const sel = document.getElementById('project-select');
+      if (!sel) return;
+      sel.innerHTML = '';
+      projectLib.projects.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === projectLib.activeId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function saveProjectLocal(showToast = false) {
+      try {
+        const project = buildProjectSnapshot();
+        const cur = activeProject();
+        if (cur) cur.data = project;
+        persistLibrary();
+        // дублируем в legacy-ключ для совместимости
+        localStorage.setItem(PROJECT_KEY, JSON.stringify(project));
+        if (showToast) {
+          flashStatus(
+            project.tattoos.length
+              ? `«${cur?.name || 'Проект'}»: ${project.tattoos.length} тату`
+              : `«${cur?.name || 'Проект'}» сохранён`
+          );
+        }
+      } catch (err) {
+        console.error(err);
+        if (showToast) flashStatus('Не удалось сохранить');
+      }
+    }
+
+    function scheduleProjectSave() {
+      if (!projectRestoreDone || undoQuiet) return;
+      clearTimeout(projectSaveTimer);
+      projectSaveTimer = setTimeout(() => saveProjectLocal(false), 350);
+    }
+
+    function clearSavedProject() {
+      pushUndo();
+      clearTimeout(projectSaveTimer);
+      clearDecals({ persist: false });
+      refreshLayersList();
+      scheduleProjectSave();
+      flashStatus('Сцена очищена');
+    }
+
+    function switchProject(id) {
+      if (id === projectLib.activeId) return;
+      // сохранить текущий
+      const cur = activeProject();
+      if (cur) cur.data = buildProjectSnapshot();
+      projectLib.activeId = id;
+      persistLibrary();
+      refreshProjectSelect();
+      undoStack.length = 0;
+      redoStack.length = 0;
+      undoQuiet = true;
+      const next = activeProject();
+      applyProjectData(next?.data || { version: 1, tattoos: [], morphs: {}, pose: {} }, { toast: true });
+      undoQuiet = false;
+      flashStatus(`Проект: ${next?.name || id}`);
+    }
+
+    function newProject() {
+      const cur = activeProject();
+      if (cur) cur.data = buildProjectSnapshot();
+      const id = `p${Date.now()}`;
+      const name = `Проект ${projectLib.projects.length + 1}`;
+      projectLib.projects.push({ id, name, data: { version: 1, tattoos: [], morphs: {}, pose: {} } });
+      projectLib.activeId = id;
+      persistLibrary();
+      refreshProjectSelect();
+      undoStack.length = 0;
+      redoStack.length = 0;
+      undoQuiet = true;
+      applyProjectData({ version: 1, tattoos: [], morphs: {}, pose: {} });
+      undoQuiet = false;
+      flashStatus(`Создан: ${name}`);
+    }
+
+    function renameProject() {
+      const cur = activeProject();
+      if (!cur) return;
+      const name = prompt('Имя проекта', cur.name);
+      if (!name) return;
+      cur.name = name.trim().slice(0, 40) || cur.name;
+      persistLibrary();
+      refreshProjectSelect();
+    }
+
+    function restoreProjectLocal() {
+      loadLibrary();
+      refreshProjectSelect();
+      const cur = activeProject();
+      let data = cur?.data;
+      if (!data) {
+        try {
+          const legacy = localStorage.getItem(PROJECT_KEY);
+          if (legacy) data = JSON.parse(legacy);
+        } catch (_) {}
+      }
+      if (data) applyProjectData(data, { toast: true });
+      projectRestoreDone = true;
+      saveProjectLocal(false);
+    }
+
+    async function exportSketches() {
+      const used = [];
+      const seen = new Set();
+      decals.forEach((mesh) => {
+        const map = mesh.userData.map;
+        if (!map || seen.has(map)) return;
+        seen.add(map);
+        used.push(map);
+      });
+      if (!used.length) {
+        // нет поставленных — скачать выбранный эскиз из каталога
+        const map = tattooTextures[selectedTattoo];
+        if (!map) {
+          flashStatus('Нет эскизов для сохранения');
+          return;
+        }
+        used.push(map);
+      }
+
+      let n = 0;
+      for (const map of used) {
+        const meta = findTattooMetaForMap(map);
+        const img = map.image;
+        if (!img) continue;
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width || img.videoWidth || 512;
+        canvas.height = img.height || img.videoHeight || 512;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) continue;
+        const base = String(meta.file || meta.name || `sketch-${n}`)
+          .replace(/\?.*$/, '')
+          .replace(/[^\w.\-а-яА-ЯёЁ]+/gi, '_');
+        const filename = base.toLowerCase().endsWith('.png') ? base : `${base}.png`;
+        downloadBlob(blob, filename);
+        n += 1;
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      flashStatus(n ? `Скачано эскизов: ${n}` : 'Не удалось выгрузить эскизы');
+    }
+
+    document.getElementById('save-project').addEventListener('click', () => saveProjectLocal(true));
+    document.getElementById('clear-project').addEventListener('click', clearSavedProject);
+    document.getElementById('undo-btn').addEventListener('click', undo);
+    document.getElementById('redo-btn').addEventListener('click', redo);
+    document.getElementById('project-select').addEventListener('change', (e) => switchProject(e.target.value));
+    document.getElementById('project-new').addEventListener('click', newProject);
+    document.getElementById('project-rename').addEventListener('click', renameProject);
+    partSelect.addEventListener('change', () => scheduleProjectSave());
+    document.getElementById('catalog-search').addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      [...picker.children].forEach((btn, i) => {
+        const name = (tattooMeta[i]?.name || '').toLowerCase();
+        btn.style.display = !q || name.includes(q) ? '' : 'none';
+      });
+    });
+    document.getElementById('export-photo').addEventListener('click', () => {
+      exportPhoto().catch((e) => { console.error(e); flashStatus('Ошибка фото'); });
+    });
+    document.getElementById('export-story').addEventListener('click', () => {
+      exportPhoto({ story: true }).catch((e) => { console.error(e); flashStatus('Ошибка сторис'); });
+    });
+    document.getElementById('export-glb').addEventListener('click', () => {
+      exportGLB().catch((e) => { console.error(e); flashStatus('Ошибка GLB'); });
+    });
+    document.getElementById('export-sketches').addEventListener('click', () => {
+      exportSketches().catch((e) => { console.error(e); flashStatus('Ошибка эскизов'); });
+    });
+    document.getElementById('onboard-go').addEventListener('click', () => {
+      document.getElementById('onboard').classList.add('hidden');
+      try { localStorage.setItem(ONBOARD_KEY, '1'); } catch (_) {}
+    });
+    window.addEventListener('beforeunload', () => {
+      if (projectRestoreDone) saveProjectLocal(false);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && projectRestoreDone) saveProjectLocal(false);
+    });
+
+    function imageToInkDataUrl(img) {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imageData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i]; const g = d[i + 1]; const b = d[i + 2]; const a = d[i + 3];
+        if (a < 8) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; continue; }
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum >= 210) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; continue; }
+        const ink = Math.pow(1 - lum / 210, 0.85);
+        const alpha = Math.min(255, Math.round(255 * ink * 1.25));
+        if (alpha < 22) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; }
+        else { d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = alpha; }
+      }
+      ctx.putImageData(imageData, 0, 0);
+      return canvas.toDataURL('image/png');
+    }
+
+    document.getElementById('png-upload').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const idx = tattooTextures.length;
+      const img = new Image();
+      img.onload = () => {
+        const inkUrl = imageToInkDataUrl(img);
+        URL.revokeObjectURL(url);
+        texLoader.load(inkUrl, (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 8;
+          tex.needsUpdate = true;
+          tattooTextures[idx] = tex;
+          tattooMeta[idx] = { id: `upload-${idx}`, file: inkUrl, name: file.name };
+          [...picker.children].forEach((el) => el.classList.remove('active'));
+          addTattooButton(tex, { file: inkUrl, name: file.name }, idx);
+          picker.lastElementChild.classList.add('active');
+          selectedTattoo = idx;
+          if (selectedDecal) {
+            syncDecalMaterial(selectedDecal);
+            selectDecal(null);
+          }
+          toolMode = 'place';
+          document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mode === 'place');
+          });
+        });
+      };
+      img.src = url;
+      e.target.value = '';
+    });
+
+    [heightInput, weightInput, shouldersInput, hipsInput, armsInput, legsInput]
+      .forEach((el) => {
+        el.addEventListener('pointerdown', () => pushUndo());
+        el.addEventListener('input', () => applyMorphs());
+      });
+
+    [scaleInput, stretchXInput, stretchYInput, rotateInput, opacityInput]
+      .forEach((el) => {
+        el.addEventListener('pointerdown', () => pushUndo());
+        el.addEventListener('input', applyTransformFromUi);
+      });
+
+    Object.values(poseInputs).forEach((el) => {
+      el.addEventListener('pointerdown', () => pushUndo());
+      el.addEventListener('input', () => applyPose());
+    });
+    document.getElementById('pose-reset').addEventListener('click', () => {
+      pushUndo();
+      resetPose();
+    });
+
+    syncTransformLabels();
+    refreshLayersList();
+
+    window.addEventListener('resize', () => {
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    function setLoadProgress(p) {
+      const fill = document.getElementById('load-bar-fill');
+      const bar = document.getElementById('load-bar');
+      if (fill) fill.style.width = `${Math.round(p * 100)}%`;
+      if (p >= 1 && bar) setTimeout(() => bar.classList.add('hidden'), 280);
+    }
+
+    const loader = new GLTFLoader();
+    setLoadProgress(0.08);
+    Promise.all([
+      loader.loadAsync('./models/body-female.glb').then((g) => { setLoadProgress(0.4); return g; }),
+      loader.loadAsync('./models/body-male.glb').then((g) => { setLoadProgress(0.7); return g; }),
+      loadTattooCatalog().then(() => { setLoadProgress(0.9); }),
+    ]).then(([femaleGltf, maleGltf]) => {
+      bodies.female = prepareBody(femaleGltf, 'female');
+      bodies.male = prepareBody(maleGltf, 'male');
+      applyMorphs();
+      resetCamera();
+      restoreProjectLocal();
+      setLoadProgress(1);
+      statusEl.classList.add('hidden');
+      try {
+        if (!localStorage.getItem(ONBOARD_KEY)) {
+          document.getElementById('onboard').classList.remove('hidden');
+        }
+      } catch (_) {}
+    }).catch((err) => {
+      console.error(err);
+      document.getElementById('load-bar')?.classList.add('hidden');
+      statusEl.textContent = 'Не удалось загрузить модели или каталог тату';
+    });
+
+    (function animate() {
+      requestAnimationFrame(animate);
+      camTick();
+      controls.update();
+      renderer.render(scene, camera);
+      updateXformGizmo();
+    })();
+  </script>
+</body>
+</html>

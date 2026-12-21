@@ -1,0 +1,6 @@
+body-female.glb / body-male.glb
+
+Source: Blender Studio "Human Base Meshes" v1.4.1 (Body Female/Male - Realistic),
+rigged/decimated export used by Castcut (doodersrage/castcut public/pose-3d).
+
+License: CC0 1.0 Universal (public domain).

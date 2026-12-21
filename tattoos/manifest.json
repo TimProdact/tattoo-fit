@@ -1,0 +1,137 @@
+[
+  {
+    "id": "star-monkey",
+    "file": "star-monkey.png",
+    "name": "Обезьяна со звёздами"
+  },
+  {
+    "id": "fox-snarl",
+    "file": "fox-snarl.png",
+    "name": "Лиса оскал"
+  },
+  {
+    "id": "wolf-fist",
+    "file": "wolf-fist.png",
+    "name": "Волк с кулаком"
+  },
+  {
+    "id": "ladybug",
+    "file": "ladybug.png",
+    "name": "Божья коровка"
+  },
+  {
+    "id": "donnie-rabbit",
+    "file": "donnie-rabbit.png",
+    "name": "Кролик"
+  },
+  {
+    "id": "beast-roar",
+    "file": "beast-roar.png",
+    "name": "Зверь оскал"
+  },
+  {
+    "id": "pretty-house-cat",
+    "file": "pretty-house-cat.png",
+    "name": "Pretty House Cat"
+  },
+  {
+    "id": "glitch-cat",
+    "file": "glitch-cat.png",
+    "name": "Кот двойной"
+  },
+  {
+    "id": "bat-demon",
+    "file": "bat-demon.png",
+    "name": "Крылатый демон"
+  },
+  {
+    "id": "sock-cat",
+    "file": "sock-cat.png",
+    "name": "Кот в носке"
+  },
+  {
+    "id": "horse-outline",
+    "file": "horse-outline.png",
+    "name": "Лошадь контур"
+  },
+  {
+    "id": "horse-stars",
+    "file": "horse-stars.png",
+    "name": "Лошадь со звёздами"
+  },
+  {
+    "id": "manta-ray",
+    "file": "manta-ray.png",
+    "name": "Скат"
+  },
+  {
+    "id": "three-horses",
+    "file": "three-horses.png",
+    "name": "Три лошади"
+  },
+  {
+    "id": "shark-star",
+    "file": "shark-star.png",
+    "name": "Акула со звездой"
+  },
+  {
+    "id": "three-sharks",
+    "file": "three-sharks.png",
+    "name": "Три акулы"
+  },
+  {
+    "id": "knight-helm",
+    "file": "knight-helm.png",
+    "name": "Шлем рыцаря"
+  },
+  {
+    "id": "bone-unicorn",
+    "file": "bone-unicorn.png",
+    "name": "Скелет единорога"
+  },
+  {
+    "id": "shark-moon",
+    "file": "shark-moon.png",
+    "name": "Акула и луна"
+  },
+  {
+    "id": "pterosaur",
+    "file": "pterosaur.png",
+    "name": "Птерозавр"
+  },
+  {
+    "id": "wolf-sword",
+    "file": "wolf-sword.png",
+    "name": "Волк с мечом"
+  },
+  {
+    "id": "spiked-helm",
+    "file": "spiked-helm.png",
+    "name": "Шипастый шлем"
+  },
+  {
+    "id": "buddha-headphones",
+    "file": "buddha-headphones.png",
+    "name": "Будда в наушниках"
+  },
+  {
+    "id": "dark-king-sword",
+    "file": "dark-king-sword.png",
+    "name": "Тёмный король с мечом"
+  },
+  {
+    "id": "knight-halo",
+    "file": "knight-halo.png",
+    "name": "Рыцарь с нимбом"
+  },
+  {
+    "id": "rider-horse",
+    "file": "rider-horse.png",
+    "name": "Всадник на коне"
+  },
+  {
+    "id": "vampire-face",
+    "file": "vampire-face.png",
+    "name": "Вампир"
+  }
+]
