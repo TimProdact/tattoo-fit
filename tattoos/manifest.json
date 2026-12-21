@@ -133,5 +133,10 @@
     "id": "vampire-face",
     "file": "vampire-face.png",
     "name": "Вампир"
+  },
+  {
+    "id": "pretty-house-red-stars",
+    "file": "pretty-house-red-stars.png",
+    "name": "Pretty House с красными звёздами"
   }
 ]

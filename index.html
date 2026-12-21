@@ -976,7 +976,7 @@
     function tattooThumbUrl(meta) {
       const f = meta.file || '';
       if (/^(blob:|https?:|data:)/.test(f) || f.startsWith('./') || f.startsWith('/')) return f;
-      return `./tattoos/${f}?v=7`;
+      return `./tattoos/${f}?v=8`;
     }
 
     function addTattooButton(tex, meta, index) {
@@ -1007,7 +1007,7 @@
       const res = await fetch('./tattoos/manifest.json');
       const list = await res.json();
       await Promise.all(list.map((meta, i) => new Promise((resolve, reject) => {
-        texLoader.load(`./tattoos/${meta.file}?v=7`, (tex) => {
+        texLoader.load(`./tattoos/${meta.file}?v=8`, (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 8;
           tex.premultiplyAlpha = false;
@@ -1917,13 +1917,15 @@
       uniform vec3 inkColor;
       varying vec2 vUv;
       void main() {
-        float ink = texture2D(map, vUv).a;
+        vec4 tex = texture2D(map, vUv);
+        float ink = tex.a;
         // Мягкий контур + «чернила в коже» через multiply (белый = кожа без изменений)
         float strength = smoothstep(0.04, 0.62, ink) * opacity;
         if (strength < 0.012) discard;
-        // Лёгкий тёплый черный, не 100% flat sticker
-        vec3 dark = inkColor;
-        vec3 outc = mix(vec3(1.0), dark, clamp(strength * 0.94, 0.0, 1.0));
+        // Чёрный контур остаётся тёмными чернилами; цветные детали (красные звёзды) сохраняют свой цвет
+        float sat = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b));
+        vec3 pigment = mix(inkColor, tex.rgb, smoothstep(0.08, 0.28, sat));
+        vec3 outc = mix(vec3(1.0), pigment, clamp(strength * 0.94, 0.0, 1.0));
         gl_FragColor = vec4(outc, 1.0);
       }
     `;
